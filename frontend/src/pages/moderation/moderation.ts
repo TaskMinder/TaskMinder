@@ -145,6 +145,9 @@ const TARGET_TYPE_LABELS: Record<string, string> = {
 const EDITABLE_TARGET_TYPES = ["homework", "event", "upload"];
 // reports open for this long are highlighted
 const OLD_REPORT_HOURS = 24;
+// page path: / on the panel's own host in production, /moderation in development;
+// API stays at /moderation/api on both
+const PANEL_PATH = location.pathname;
 
 class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -328,7 +331,7 @@ function fillTable(name: string, rows: HTMLElement[]): void {
 function reportRow(reportId: number, cells: HTMLElement[]): HTMLElement {
   const row = create("tr", "report-row");
   const link = create("a", "fw-bold", `#${reportId}`) as HTMLAnchorElement;
-  link.href = `/moderation?report=${reportId}`;
+  link.href = `${PANEL_PATH}?report=${reportId}`;
   link.dataset.nav = "";
   const first = create("td");
   first.append(link);
@@ -586,7 +589,7 @@ async function submitDecision(ev: SubmitEvent): Promise<void> {
   submit.disabled = true;
   try {
     await api("POST", `/reports/${currentReport.report.reportId}/resolve`, form.body);
-    navigate("/moderation");
+    navigate(PANEL_PATH);
   }
   catch (error) {
     if (error instanceof ApiError && error.status !== 401) {
@@ -728,7 +731,7 @@ async function logout(): Promise<void> {
   // the server destroyed the session and its token
   csrfToken = null;
   interruptedView = null;
-  history.replaceState(null, "", "/moderation");
+  history.replaceState(null, "", PANEL_PATH);
   showLogin(false, false);
 }
 
@@ -752,6 +755,11 @@ function applyColorTheme(): void {
 
 applyColorTheme();
 
+// overview links of page markup point to /moderation
+for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-nav][href=\"/moderation\"]")) {
+  link.href = PANEL_PATH;
+}
+
 byId("login-form").addEventListener("submit", ev => void submitLogin(ev));
 byId("login-password").addEventListener("input", updatePasswordToggle);
 byId("login-password-toggle").addEventListener("click", () => {
@@ -765,7 +773,7 @@ byId("reload-button").addEventListener("click", () => void route());
 byId("open-report-form").addEventListener("submit", ev => {
   ev.preventDefault();
   const id = byId<HTMLInputElement>("open-report-id").value;
-  if (/^\d+$/.test(id)) navigate(`/moderation?report=${id}`);
+  if (/^\d+$/.test(id)) navigate(`${PANEL_PATH}?report=${id}`);
 });
 
 // links inside panel switch views without reloading page

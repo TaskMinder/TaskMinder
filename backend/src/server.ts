@@ -80,6 +80,28 @@ const csrfTokenLimiter = rateLimit({
 
 app.use(CSPMiddleware());
 
+const MODERATION_PATH = /^\/moderation(\/|$)/i;
+// panel API and static files panel page loads
+const MODERATION_HOST_PATH = /^\/(moderation\/api(\/|$)|pages\/moderation\/|global\/|vendor\/|assets\/fonts\/|static\/favicon\.ico$)/i;
+
+// API is at /moderation/api for both
+if (envConfig.nodeEnv !== "DEVELOPMENT") {
+  app.use((req, res, next) => {
+    // by first label -> staging and self-hosted domains need no setting
+    const onModerationHost = req.hostname.toLowerCase().startsWith("moderation.");
+    if (!onModerationHost) {
+      return MODERATION_PATH.test(req.path) ? sendNotFound(req, res) : next();
+    }
+    if (req.path === "/") {
+      return sendModerationPage(req, res);
+    }
+    if (!MODERATION_HOST_PATH.test(req.path)) {
+      return res.sendStatus(404);
+    }
+    next();
+  });
+}
+
 app.use(express.static("frontend/dist"));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
@@ -92,7 +114,6 @@ app.get("/health", (req, res) => {
 
 socketIO.initialize(server, sessionMiddleware);
 
-const MODERATION_PATH = /^\/moderation(\/|$)/i;
 app.use((req, res, next) => (MODERATION_PATH.test(req.path) ? moderationSessionMiddleware : sessionMiddleware)(req, res, next));
 
 app.get("/bootstrap", authLimiter, async (req, res, next) => {
@@ -150,11 +171,8 @@ app.get("/about", (req, res) => {
 
 app.use("/stats", statistics);
 
-// the moderation page loads its data from /moderation/api and shows its login form on 401
-app.get("/moderation", (req, res) => {
-  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
-  res.sendFile(path.join(pagesPath, "moderation", "moderation.html"));
-});
+// Development only route; in production the panel host serves the page at /
+app.get("/moderation", sendModerationPage);
 app.use("/moderation/api", moderation);
 
 // Apply API version check only to API routes
@@ -195,7 +213,15 @@ app.get("/landing", (req, res) => {
   res.redirect(302, "/");
 });
 
-app.use((req, res) => {
+app.use(sendNotFound);
+
+// page loads its data from /moderation/api and shows its login form on 401
+function sendModerationPage(req: Request, res: Response): void {
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  res.sendFile(path.join(pagesPath, "moderation", "moderation.html"));
+}
+
+function sendNotFound(req: Request, res: Response): void {
   const ext = path.extname(req.path);
 
   switch (ext) {
@@ -209,7 +235,7 @@ app.use((req, res) => {
     res.status(404).sendFile(path.join(pagesPath, "404", "404.html"));
     break;
   }
-});
+}
 
 // Error Handler Middleware (Must be the last app.use)
 app.use(ErrorHandler);

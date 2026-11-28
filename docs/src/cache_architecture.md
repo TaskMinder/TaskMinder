@@ -105,7 +105,7 @@ Only `"true"` passes the gate.
 | `class_sessions:<classId>` | Set           | Session keys of one class                        | Raised to at least the longer of session TTL and 30 days |
 | `mod_sess:<sid>`           | String (JSON) | Moderation panel session (login end, CSRF token) | Cookie expiry; 3 hours                             |
 
-The moderation panel (`/moderation`) has its own store and cookie (`TaskMinderModeration`, path `/moderation`, `SameSite=Strict`, 3 hours), so moderator rights never ride on the 30-day app session. Its sessions have no class and are in no class set.
+The moderation panel (in production the root of its own host `moderation.<domain>`, in development `/moderation`; its API is at `/moderation/api` on both, and the app host answers 404) has its own store and cookie (`TaskMinderModeration`, path `/moderation`, `SameSite=Strict`, 3 hours), so moderator rights never ride on the 30-day app session. Its sessions have no class and are in no class set.
 
 `class_sessions:<classId>` is a reverse index for finding and destroying all sessions of a class (class cleanup, kicked members). `set` adds the key (and removes it from the previous class's set on a class switch), `destroy` removes it, `touch` only refreshes TTLs. The set's TTL is only raised, never shortened, and stale members are pruned lazily when read (`getClassSessionKeys`).
 

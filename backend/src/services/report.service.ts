@@ -2,7 +2,7 @@ import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { ReportTargetType } from "../prisma/generated/prisma/enums.js";
-import { APP_URL, SUPPORT_EMAIL, sendMail } from "../config/mail.js";
+import { MODERATION_URL, SUPPORT_EMAIL, sendMail } from "../config/mail.js";
 import { redisClient } from "../config/redis.js";
 import logger from "../config/logger.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
@@ -15,7 +15,6 @@ const DAY_SECONDS = 24 * 60 * 60;
 const HOUR_MS = 60 * 60 * 1000;
 // reporters can type in any address: few mails per address and day, so no mail bombing of others
 const REPORTS_PER_CONTACT_PER_DAY = 3;
-const PANEL_URL = `${APP_URL}/moderation`;
 
 // ids app shows as "all" or "other" instead of team or subject
 const ALL_TEAMS = -1;
@@ -203,7 +202,7 @@ export async function sendOpenReportDigest(): Promise<void> {
     await sendMail({
       to: SUPPORT_EMAIL,
       subject: `TaskMinder: ${newReports} new report(s), ${openReports} open`,
-      text: `Panel: ${PANEL_URL}`
+      text: `Panel: ${MODERATION_URL}`
     });
   }
   catch (error) {

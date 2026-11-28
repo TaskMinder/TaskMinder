@@ -33,8 +33,9 @@ Go to your domain registrar’s DNS management page (e.g., Namecheap, GoDaddy, C
 | A        | @        | `203.0.113.42` | Automatic / 3600 |
 | A        | www      | `203.0.113.42` | Automatic / 3600 |
 | A        | app      | `203.0.113.42` | Automatic / 3600 |
+| A        | moderation | `203.0.113.42` | Automatic / 3600 |
 
-> This assumes you're using `example.com` and want `www.example.com` to also work.
+> This assumes you're using `example.com` and want `www.example.com` to also work. `moderation.example.com` is the moderation panel; it runs in the app container, but on its own host so that the application can never reach a moderator's panel session. Keep the name `moderation`: the app recognizes the panel host by it.
 
 We also use a subdomain for monitoring (`monitoring.example.com`) and a subdomain for a status page.
 
@@ -127,7 +128,7 @@ cd TaskMinder
 
 ## 4. Configure NGINX
 
-NGINX terminates TLS and routes the four hostnames to their containers. It does not serve static files or set cache rules and security headers, as the containers already do that themselves.
+NGINX terminates TLS and routes the five hostnames to their containers. It does not serve static files or set cache rules and security headers, as the containers already do that themselves.
 
 The repository contains `nginx.config.template` instead of a finished config. You render it with your own hostnames, as shown below.
 
@@ -142,7 +143,7 @@ sudo apt install -y certbot python3-certbot-nginx
 Run Certbot to obtain SSL certificates (replace `example.com` and subdomains with your actual domains):
 
 ```bash
-sudo certbot -d example.com -d app.example.com -d www.example.com -d monitoring.example.com
+sudo certbot -d example.com -d app.example.com -d www.example.com -d moderation.example.com -d monitoring.example.com
 ```
 
 Certbot will automatically update the configuration file at `/etc/nginx/sites-available/default`. Delete this file, as you’ll be using your custom config instead. Also, delete the symlink: `sudo rm /etc/nginx/sites-enabled/default`
@@ -190,9 +191,10 @@ sudo cp /opt/TaskMinder/nginx.proxy-headers.conf /etc/nginx/taskminder-proxy.con
 LANDING_HOST=example.com \
 WWW_HOST=www.example.com \
 APP_HOST=app.example.com \
+MODERATION_HOST=moderation.example.com \
 MONITORING_HOST=monitoring.example.com \
 TLS_INCLUDE=/etc/nginx/taskminder-tls.conf \
-envsubst '${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MONITORING_HOST} ${TLS_INCLUDE}' \
+envsubst '${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MODERATION_HOST} ${MONITORING_HOST} ${TLS_INCLUDE}' \
   < /opt/TaskMinder/nginx.config.template \
   | sudo tee /etc/nginx/sites-available/taskminder > /dev/null
 
@@ -340,7 +342,7 @@ Before starting the application, create the following text files inside the `doc
 | `encryption_key_lookup.txt`    | Lookup key for hashes for server-side encryption, generated with `openssl rand -base64 32`                     |
 | `proxy_hop.txt`                | Proxy hop count for additional reverse proxies that are configured by the server provider. Add 1 to account for the NGINX config.|
 | `brevo_api_key.txt`            | API key of [Brevo](https://www.brevo.com) for the moderation mails (sender domain must be authenticated in Brevo). |
-| `moderation_password.txt`      | Password of the moderation panel at `/moderation`, generated with `openssl rand -base64 32` (at least 24 characters, else the server does not start) |
+| `moderation_password.txt`      | Password of the moderation panel at `https://moderation.example.com`, generated with `openssl rand -base64 32` (at least 24 characters, else the server does not start) |
 
 ---
 
@@ -373,6 +375,7 @@ Your TaskMinder server should now be running at:
 - **[https://example.com](https://example.com)**
 - **[https://app.example.com](https://app.example.com)**
 - **[https://www.example.com](https://www.example.com)**
+- **[https://moderation.example.com](https://moderation.example.com)**
 - **[https://monitoring.example.com](https://monitoring.example.com)**
 
 ---

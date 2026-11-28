@@ -7,7 +7,8 @@ All changes are grouped by type and the latest version appears first.
 ## \[v2.4.0] - 2026-12-??
 
 ### Breaking Changes
-* chore(deploy): require new docker secrets `brevo_api_key.txt` and `moderation_password.txt` (`BREVO_API_KEY`, `MODERATION_PASSWORD`; optional in development)
+* chore(deploy): require new docker secrets `brevo_api_key.txt` and `moderation_password.txt` (`BREVO_API_KEY`, `MODERATION_PASSWORD`)
+* chore(deploy): serve moderation panel at root of its own host `moderation.<domain>` in production
 
 ### Added
 * feat(report): let class members (also anonymous) report shared homework, events, uploads and accounts with a category, optional description and optional contact email

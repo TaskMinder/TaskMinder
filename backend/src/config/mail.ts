@@ -5,6 +5,10 @@ import logger from "./logger.js";
 export const SUPPORT_EMAIL = "support@taskminder.de";
 // base of links in mails and moderation statements
 export const APP_URL = envConfig.nodeEnv === "DEVELOPMENT" ? "http://localhost:3000" : "https://app.taskminder.de";
+// panel link in operator mails; in production the panel has its own host
+export const MODERATION_URL = envConfig.nodeEnv === "DEVELOPMENT"
+  ? "http://localhost:3000/moderation"
+  : "https://moderation.taskminder.de/";
 
 const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 const SENDER = { name: "TaskMinder", email: SUPPORT_EMAIL };

@@ -10,7 +10,7 @@ import {
   unbanAccountSchema
 } from "../schemas/moderation.schema.js";
 import { validate } from "../middleware/validation.middleware.js";
-import { sendCsrfToken } from "../middleware/csrfProtection.middleware.js";
+import { sameOriginOnly, sendCsrfToken } from "../middleware/csrfProtection.middleware.js";
 
 // moderation rate limiters
 const moderationLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100 });
@@ -22,7 +22,7 @@ const router = express.Router();
 router.use(moderationLimiter, (req, res, next) => {
   res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
   next();
-});
+}, sameOriginOnly);
 
 router.get("/csrf-token", sendCsrfToken);
 router.post("/login", loginLimiter, validate(loginSchema), moderationController.login);

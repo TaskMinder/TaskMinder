@@ -53,6 +53,16 @@ export function sendCsrfToken(req: Request, res: Response): void {
     .json({ csrfToken });
 }
 
+// for panel API: not even other hosts of this site (the app) may call it
+export function sameOriginOnly(req: Request, res: Response, next: NextFunction): void {
+  const secFetchSite = req.header("sec-fetch-site");
+  if (secFetchSite && !["same-origin", "none"].includes(secFetchSite)) {
+    res.status(403).json({ message: "Forbidden" });
+    return;
+  }
+  next();
+}
+
 export function csrfProtection(req: Request, res: Response, next: NextFunction): void {
   function getProvidedToken(): unknown {
     const tokenFromHeader = req.headers["x-csrf-token"] as string | undefined;
