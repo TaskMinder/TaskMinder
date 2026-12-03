@@ -6,7 +6,6 @@ import { ReadStream, createReadStream } from "fs";
 import { Db, prisma } from "../config/prisma.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import logger from "../config/logger.js";
-import { RequestError } from "../@types/requestError.js";
 import {
   getUploadFileQuery,
   getUploadFileParams,
@@ -21,6 +20,7 @@ import {
 } from "../schemas/upload.schema.js";
 import { removeTempFiles } from "../utils/upload.cleanup.js";
 import { queueJob, QUEUE_KEYS, generateCacheKey, CACHE_KEY_PREFIXES, redisClient } from "../config/redis.js";
+import { AUTHOR_NAME, visibleName } from "../utils/author.names.js";
 import { isValidTeamId } from "../utils/validate.functions.js";
 import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
@@ -41,6 +41,7 @@ const normalizeMimeType = (mimeType: string): string => MIME_CANONICAL_ALIASES[m
 const mapUploadData = (uploads: Awaited<ReturnType<typeof prisma.upload.findMany<{
   include: {
     Account: { select: { username: true } };
+    LastEditor: typeof AUTHOR_NAME;
     Files: { select: { fileMetaDataId: true, mimeType: true, size: true, createdAt: true } };
   };
   // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
@@ -54,7 +55,9 @@ const mapUploadData = (uploads: Awaited<ReturnType<typeof prisma.upload.findMany
     teamId: upload.teamId,
     status: upload.status,
     errorReason: upload.errorReason,
+    // uploader of the current files
     accountName: upload.Account?.username ?? null,
+    lastEditorName: visibleName(upload.LastEditor, upload.classId),
     filesCount: upload.Files.length,
     createdAt: upload.createdAt,
     files: upload.Files.map(f => ({
@@ -274,13 +277,7 @@ const uploadService = {
     });
 
     if (!classInformation) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Class not found.",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Class not found.");
     }
 
     // if no uploads available, return directly with 0 file upload metadata
@@ -320,10 +317,11 @@ const uploadService = {
       }
     };
 
-    // include Account username and Files (except storedFileName) in metadata fetch too
+    // include names of uploader and last editor and Files (except storedFileName) in metadata fetch too
     // omit storedFileName due to security risk (internal server detail)
     const include = {
       Account: { select: { username: true } },
+      LastEditor: AUTHOR_NAME,
       Files: { select: { fileMetaDataId: true, mimeType: true, size: true, createdAt: true } }
     } as const;
 
@@ -394,13 +392,7 @@ const uploadService = {
     });
 
     if (!uploadData || uploadData.classId !== classId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Upload not found.",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Upload not found.");
     }
 
     const hasFiles = tempFiles.length > 0;
@@ -421,25 +413,13 @@ const uploadService = {
         });
 
         if (!classData) {
-          const err: RequestError = {
-            name: "Not Found",
-            status: 404,
-            message: "Class not found.",
-            expected: true
-          };
-          throw err;
+          throwError("Not Found", 404, "Class not found.");
         }
 
         if (!usePreReserved) {
           const projectedUsage = classData.storageUsedBytes + additionalBytesNeeded;
           if (projectedUsage > classData.storageQuotaBytes) {
-            const err: RequestError = {
-              name: "Content Too Large",
-              status: 413,
-              message: "Class storage quota will be exceeded",
-              expected: true
-            };
-            throw err;
+            throwError("Content Too Large", 413, "Class storage quota will be exceeded");
           }
 
           if (additionalBytesNeeded > 0n) {
@@ -450,13 +430,7 @@ const uploadService = {
           }
         }
         else if (classData.storageUsedBytes > classData.storageQuotaBytes) {
-          const err: RequestError = {
-            name: "Content Too Large",
-            status: 413,
-            message: "Class storage quota will be exceeded",
-            expected: true
-          };
-          throw err;
+          throwError("Content Too Large", 413, "Class storage quota will be exceeded");
         }
 
         await tx.upload.update({
@@ -541,13 +515,7 @@ const uploadService = {
     });
 
     if (!uploadData || uploadData.classId !== classId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Upload not found.",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Upload not found.");
     }
 
     await isValidTeamId(uploadData.teamId, session);
@@ -579,13 +547,7 @@ const uploadService = {
     });
 
     if (updated.count === 0) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Upload not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Upload not found");
     }
 
     await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
@@ -662,13 +624,7 @@ const uploadService = {
     });
 
     if (!existingRequest || existingRequest.classId !== classId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Upload request not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Upload request not found");
     }
 
     await isValidTeamId(existingRequest.teamId, session);

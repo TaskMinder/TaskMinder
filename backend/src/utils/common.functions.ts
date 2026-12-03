@@ -3,9 +3,13 @@ import { RequestError } from "../@types/requestError.js";
 
 const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+// for callbacks that take an error (multer), where throwing would not reach error handler
+export function createRequestError(name: string, status: number, message: string, expected = true): RequestError {
+  return { name, status, message, expected };
+}
+
 export function throwError(name: string, status: number, message: string, expected = true): never {
-  const err: RequestError = { name, status, message, expected };
-  throw err;
+  throw createRequestError(name, status, message, expected);
 }
 
 export function BigIntreplacer(key: string, value: unknown): unknown {

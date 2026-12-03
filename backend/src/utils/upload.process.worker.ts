@@ -20,9 +20,9 @@ import { promisify } from "util";
 import sharp from "sharp";
 import { randomUUID } from "crypto";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
-import { RequestError } from "../@types/requestError.js";
 import { fileTypeFromFile } from "file-type";
 import { StringDecoder } from "string_decoder";
+import { throwError } from "./common.functions.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -131,23 +131,11 @@ const scanFileClamAV = async (filePath: string, originalName: string): Promise<v
       const quarantinePath = path.join(QUARANTINE_DIR, `${Date.now()}-${path.basename(originalName)}`);
       await fs.rename(filePath, quarantinePath).catch(() => { });
       logger.warn(`File quarantined: ${quarantinePath}`);
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "File upload rejected: A potential threat was detected in the uploaded file",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "File upload rejected: A potential threat was detected in the uploaded file");
     }
     else {
       logger.error(`ClamAV scan failed: ${scanError}`);
-      const err: RequestError = {
-        name: "Internal Server Error",
-        status: 500,
-        message: "An error occurred while uploading the file",
-        expected: true
-      };
-      throw err;
+      throwError("Internal Server Error", 500, "An error occurred while uploading the file");
     }
   }
 };
@@ -167,26 +155,14 @@ const verifyTextFile = async (filePath: string): Promise<void> => {
     // NUL byte check is cheap and catches the most obvious case
     // control-char-frequency check is overkill (ClamAV exists in the pipeline)
     if (payload.includes(0x00)) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Invalid text file encoding",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Invalid text file encoding");
     }
 
     const decoder = new StringDecoder("utf-8");
     const decoded = decoder.write(payload) + decoder.end();
 
     if (decoded.includes("\uFFFD")) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Invalid text file encoding",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Invalid text file encoding");
     }
   }
   finally {
@@ -201,26 +177,14 @@ const verifyFileType = async (filePath: string, claimedMime: string, originalNam
   const allowedMimesForExtension = EXPECTED_MIMES_BY_EXTENSION[ext];
 
   if (!allowedMimesForExtension) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type is not supported",
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, "MIME-Type is not supported");
   }
 
   const normalizedClaimedMime = normalizeMimeType(claimedMime);
   const normalizedAllowedMimes = new Set(allowedMimesForExtension.map(normalizeMimeType));
 
   if (!normalizedAllowedMimes.has(normalizedClaimedMime)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type is not supported",
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, "MIME-Type is not supported");
   }
 
   if (TEXT_MIME_TYPES.has(normalizedClaimedMime)) {
@@ -231,13 +195,7 @@ const verifyFileType = async (filePath: string, claimedMime: string, originalNam
   const detectedType = await fileTypeFromFile(filePath);
   const normalizedDetectedMime = detectedType ? normalizeMimeType(detectedType.mime) : null;
   if (!normalizedDetectedMime || !normalizedAllowedMimes.has(normalizedDetectedMime)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type is not supported",
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, "MIME-Type is not supported");
   }
 
   return normalizedDetectedMime;
@@ -264,13 +222,7 @@ const sanitizeImage = async (filePath: string, mimetype: string): Promise<number
   }
   catch {
     await fs.unlink(sanitizedPath).catch(() => { });
-    const err: RequestError = {
-      name: "Internal Server Error",
-      status: 500,
-      message: "An error occured while uploading the file",
-      expected: true
-    };
-    throw err;
+    throwError("Internal Server Error", 500, "An error occured while uploading the file");
   }
 };
 
@@ -309,13 +261,7 @@ const sanitizePDF = async (filePath: string): Promise<number> => {
 
     const stats = await fs.stat(sanitizedPath);
     if (!stats || stats.size === 0) {
-      const err: RequestError = {
-        name: "Internal Server Error",
-        status: 500,
-        message: "An error occured while uploading the file",
-        expected: true
-      };
-      throw err;
+      throwError("Internal Server Error", 500, "An error occured while uploading the file");
     }
 
     await fs.unlink(filePath);
@@ -336,13 +282,7 @@ const sanitizePDF = async (filePath: string): Promise<number> => {
       stderr: processError.stderr?.trim().slice(-4000)
     });
     await fs.unlink(sanitizedPath).catch(() => { });
-    const err: RequestError = {
-      name: "Internal Server Error",
-      status: 500,
-      message: "An error occured while uploading the file",
-      expected: true
-    };
-    throw err;
+    throwError("Internal Server Error", 500, "An error occured while uploading the file");
   }
 };
 
@@ -368,13 +308,7 @@ const processFile = async (
 
   const ext = path.extname(file.originalName).toLowerCase().slice(1);
   if (!ext) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type is not supported",
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, "MIME-Type is not supported");
   }
 
   // Use random UUID to store file
@@ -407,13 +341,7 @@ const processJob = async (job: FileProcessingJob): Promise<void> => {
     // If no upload is available, file was already moved or deleted 
     // -> catch block, trying to delete metadata and real files
     if (!upload) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "File already deleted or moved",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "File already deleted or moved");
     }
 
     await prisma.upload.update({

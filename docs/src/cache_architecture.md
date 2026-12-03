@@ -1,134 +1,95 @@
 # Redis Cache Architecture
 
-## Introduction
+TaskMinder uses one Redis instance (`redisClient`). Connection, key prefixes and queue helpers are in `backend/src/config/redis.ts`; in the same folder, `redis.session.ts` has the session store and `session.ts` the session middlewares and the moderation session store.
 
-TaskMinder uses one Redis instance (`redisClient`) for:
-
-1. **Data cache**: read-through caches of database query results, namespaced under `cache:`.
-2. **Auth gate**: short-lived flag that throttles class existence checks.
-3. **Sessions**: the `express-session` store plus a per-class reverse index.
-4. **Job queue**: a list that hands file-processing jobs to a worker.
-5. **Rate limits**: used by the reporting flow.
-
-The connection, key-prefix constants and queue helpers live in `backend/src/config/redis.ts`; the session middlewares and the moderation session store in `backend/src/config/session.ts`.
-
----
-
-## Key Naming Conventions
-
-Data-cache keys are built by `generateCacheKey(baseKey, classId, accountId?)`:
-
-```
-cache:<baseKey>:<classId>                  // shared (class-wide) partition
-cache:<baseKey>:<classId>:acc:<accountId>  // personal (per-account) partition
-```
-
-- `<baseKey>` is a `CACHE_KEY_PREFIXES` value (see section 1).
-- Only homework and events have a personal partition; omitting `accountId` addresses the shared one.
-- Exceptions: for substitutions `<classId>` holds `dsbMobileUser` (data is per school), and `site_statistics` has no `<classId>` slot.
-
-| Namespace          | Pattern                                | Built by                                |
-| :----------------- | :------------------------------------- | :-------------------------------------- |
-| Auth gate (class)  | `auth_class:<classId>`                 | access middleware                       |
-| Session payload    | `sess:<sid>`                           | `RedisStore` (`prefix` = `sess:`)       |
-| Moderation session | `mod_sess:<sid>`                       | `RedisStore` (`prefix` = `mod_sess:`)   |
-| Class session set  | `class_sessions:<classId>`             | `RedisStore`                            |
-| Job queue          | `file_processing_queue`                | `QUEUE_KEYS`                            |
-| Rate-limit counter | `report_mail:…`                        | `report.service.ts`                     |
+| Key                                         | Value                                                | TTL                                              | Set by              |
+| :------------------------------------------ | :--------------------------------------------------- | :----------------------------------------------- | :------------------ |
+| `cache:<baseKey>:<classId>`                 | Cached query result, shared by the class             | See section 1                                    | `generateCacheKey`  |
+| `cache:<baseKey>:<classId>:acc:<accountId>` | Same, personal (only homework and events)            | See section 1                                    | `generateCacheKey`  |
+| `auth_class:<classId>`                      | `"true"`                                             | 15 min                                           | access middleware   |
+| `sess:<sid>`                                | `SessionData` (JSON)                                 | Cookie expiry, default 30 days                   | `RedisStore`        |
+| `mod_sess:<sid>`                            | Moderation session: login end, CSRF token (JSON)     | Cookie expiry, 3 hours                           | `RedisStore`        |
+| `class_sessions:<classId>`                  | Set of the session keys of a class                   | At least the longer of session TTL and 30 days   | `RedisStore`        |
+| `file_processing_queue`                     | List of jobs (JSON)                                  | None                                             | `QUEUE_KEYS`        |
+| `report_mail:<hash(email)>`                 | Rate limit counter                                   | 1 day                                            | `report.service.ts` |
 
 ---
 
 ## 1. Data Cache
 
-Read-through, write-on-miss caches of Prisma results: a hit returns the parsed JSON, a miss queries the database, writes the result with a TTL and returns it. BigInt values are serialized to strings via a custom replacer.
+A hit returns the cached value. A miss queries the database, writes the result with a TTL and returns it. BigInts are stored as strings. `updateCacheData` and `invalidateCache` only log Redis errors, so a Redis failure there acts as a cache miss instead of failing the request.
 
-| Base key             | Full key                                     | Value                 | TTL          |
-| :------------------- | :------------------------------------------- | :-------------------- | :----------- |
-| `homework_data`      | `cache:homework_data:<classId>`[`:acc:<id>`] | JSON array of rows    | 3600 s       |
-| `event_data`         | `cache:event_data:<classId>`[`:acc:<id>`]    | JSON array of rows    | 3600 s       |
-| `event_type_data`    | `cache:event_type_data:<classId>`            | JSON array of rows    | 3600 s       |
-| `event_type_styles`  | `cache:event_type_styles:<classId>`          | Rendered CSS string   | 3600 s       |
-| `subject_data`       | `cache:subject_data:<classId>`               | JSON array of rows    | 3600 s       |
-| `lesson_data`        | `cache:lesson_data:<classId>`                | JSON array of rows    | 3600 s       |
-| `teams_data`         | `cache:teams_data:<classId>`                 | JSON array of rows    | 3600 s       |
-| `upload_metadata`    | `cache:upload_metadata:<classId>`            | JSON array of rows    | 3600 s       |
-| `upload_requests`    | `cache:upload_requests:<classId>`            | JSON array of rows    | 3600 s       |
-| `substitutions_data` | `cache:substitutions_data:<dsbMobileUser>`   | `{ data, timestamp }` | 60 s / 600 s |
-| `site_statistics`    | `cache:site_statistics`                      | JSON object           | 300 s        |
+| Base key (`CACHE_KEY_PREFIXES`)                                                                          | Value                                  | TTL                                 |
+| :------------------------------------------------------------------------------------------------------- | :------------------------------------- | :---------------------------------- |
+| `homework_data`, `event_data`                                                                            | Rows (JSON), shared and personal       | 3600 s (`cacheExpiration`)          |
+| `event_type_data`, `subject_data`, `lesson_data`, `teams_data`, `upload_metadata`, `upload_requests`     | Rows (JSON)                            | 3600 s                              |
+| `event_type_styles`                                                                                      | Rendered CSS, sent to the client as is | 3600 s                              |
+| `substitutions_data`                                                                                     | `{ data, timestamp }`                  | 60 s / 600 s                        |
+| `site_statistics`                                                                                        | JSON object                            | 300 s (`statisticsCacheExpiration`) |
 
-The standard TTL (`cacheExpiration`) is 3600 s. Three keys deviate:
+**Homework and events**: team-scoped items are in the shared key of the class, personal ones in one key per account. Reads merge both and sort them again; anonymous viewers only get the shared one. Writes only invalidate the key they touched.
 
-- `event_type_styles` stores a pre-rendered CSS string that is served straight to the client.
-- `substitutions_data` uses stale-serve and a variable TTL (below).
-- `site_statistics` is one global key, built directly (`` cache:${CACHE_KEY_PREFIXES.STATISTICS} ``) because `/stats` aggregates the whole database. Its 300 s TTL (`statisticsCacheExpiration`) matches the route's `Cache-Control: public, max-age=300`. It is never invalidated explicitly: the writes that change it are spread over too many code paths, so it relies on the TTL.
+**Authors** (homework, events, uploads):
 
-`updateCacheData` and `invalidateCache` log Redis errors instead of throwing, so a Redis failure degrades to a cache miss rather than a failed request.
+- A global `omit` in `config/prisma.ts` leaves `authorAccountId` (homework, events) and `lastEditorAccountId` (all three) out of every query, so the ids are never cached or returned. Only queries that `select` them (reports) read them.
+- The lists hold usernames instead: `authorName` and `lastEditorName` (homework, events), `accountName` (uploader of the current files) and `lastEditorName` (uploads). They are `null` after an anonymous create or edit and for accounts that left, were kicked, banned or deleted (`utils/author.names.ts`).
+- When a member is renamed, leaves, is kicked, banned or deleted, `invalidateAuthorNames` deletes the upload, homework and event keys (shared and the account's personal ones). A member who joins again is named again after the next refresh.
 
-### Personal vs. shared partitions (homework and events)
+No list says whether an item has an open report; only the moderation panel shows reports.
 
-The shared partition (`accountId` = `null`, team-scoped) has one key per class; the personal partition has one key per account. Reads fetch both, merge and re-sort to the canonical order; anonymous viewers only get the shared one. Writes invalidate only the partition they touched.
+**Substitutions** come from the external DSB Mobile service and are never invalidated explicitly. The key is `cache:substitutions_data:<dsbMobileUser>`, because the data is per school.
 
-### Author ids (homework, events, uploads)
+- **TTL**: 60 s in the peak window (weekdays 06:00-09:00 local time), otherwise 600 s.
+- **Refresh**: `timestamp` gives the age independently of the TTL. Outside the peak window, entries older than 600 s are refreshed on demand.
+- **Failed fetch**: the cached entry is served instead of an error.
+- **Prefetch**: every minute in the peak window, a background job loads every DSB-activated school (once per `dsbMobileUser`, batches of 5, always 60 s TTL).
 
-`authorAccountId` and `lastEditorAccountId` (homework, events) and `lastEditorAccountId` (uploads) are left out of every query by a global `omit` on the Prisma client (`config/prisma.ts`), so they are never cached or returned. Only queries that `select` them (reports) read them. No list response says whether an item has an open report; only the moderation panel shows reports.
-
-### Substitutions cache
-
-Data comes from the external DSB Mobile service and relies on TTL, stale-serve and prefetch, not explicit invalidation:
-
-- **Envelope**: `{ data, timestamp }`, so freshness is judged independently of the Redis TTL. Outside the peak window an entry older than 600 s is refreshed on demand.
-- **Variable TTL**: 60 s in the peak window (weekdays 06:00-09:00 local), 600 s otherwise. The prefetch job always writes 60 s.
-- **Stale-serve**: if a live fetch fails, the cached entry is served instead of an error.
-- **Prefetch**: a background job warms every DSB-activated school (deduplicated by `dsbMobileUser`, batches of 5) before peak reads.
+**Site statistics** use one global key, `cache:site_statistics`, because `/stats` covers the whole database. The TTL matches the route's `Cache-Control: public, max-age=300`. The key is never invalidated explicitly, since too many code paths change the numbers.
 
 ---
 
 ## 2. Auth Gate
 
-A flag that reduces "does this class still exist?" checks to once per 15 minutes. On a miss the middleware queries Postgres, then writes the flag. Accounts are not cached: the account check reads the account on every request (one primary-key lookup), so deletions and bans apply at once.
+`auth_class:<classId>` limits the check whether a class still exists to one Postgres query per 15 minutes and class. Only `"true"` passes. It is deleted on class deletion and member removal (`class.service.ts`) and class cleanup (`db.cleanup.ts`).
 
-| Key                     | Value    | TTL    | Explicit invalidation |
-| :---------------------- | :------- | :----- | :-------------------- |
-| `auth_class:<classId>`  | `"true"` | 15 min | Class deletion and member removal (`class.service.ts`), class cleanup (`db.cleanup.ts`) |
-
-Only `"true"` passes the gate.
+Accounts are not cached: every request reads the account by primary key, so deletions and bans apply at once.
 
 ---
 
 ## 3. Sessions
 
-`RedisStore` in `backend/src/config/redis.session.ts` implements the `express-session` store.
+`RedisStore` implements the `express-session` store.
 
-| Key                        | Type          | Contents                                         | TTL                                                |
-| :------------------------- | :------------ | :----------------------------------------------- | :------------------------------------------------- |
-| `sess:<sid>`               | String (JSON) | Serialized `SessionData`                         | Cookie expiry; default 30 days                     |
-| `class_sessions:<classId>` | Set           | Session keys of one class                        | Raised to at least the longer of session TTL and 30 days |
-| `mod_sess:<sid>`           | String (JSON) | Moderation panel session (login end, CSRF token) | Cookie expiry; 3 hours                             |
+**Class sessions**: `class_sessions:<classId>` is used to find and destroy all sessions of a class (class cleanup, kicked members).
 
-The moderation panel (in production the root of its own host `moderation.<domain>`, in development `/moderation`; its API is at `/moderation/api` on both, and the app host answers 404) has its own store and cookie (`TaskMinderModeration`, path `/moderation`, `SameSite=Strict`, 3 hours), so moderator rights never ride on the 30-day app session. Its sessions have no class and are in no class set.
+- `set` adds the session key and removes it from the previous class after a class switch, `destroy` removes it, `touch` only refreshes TTLs.
+- The TTL of the set is only raised, never shortened. Expired sessions are removed from it when it is read (`getClassSessionKeys`).
 
-`class_sessions:<classId>` is a reverse index for finding and destroying all sessions of a class (class cleanup, kicked members). `set` adds the key (and removes it from the previous class's set on a class switch), `destroy` removes it, `touch` only refreshes TTLs. The set's TTL is only raised, never shortened, and stale members are pruned lazily when read (`getClassSessionKeys`).
+**Moderation sessions** have their own store and cookie (`TaskMinderModeration`, path `/moderation`, `SameSite=Strict`, 3 hours), so the 30-day app session never carries moderator rights. They belong to no class and are in no class set. The panel is at the root of `moderation.<domain>` in production and at `/moderation` in development. Its API is at `/moderation/api` on both; the app host answers 404.
 
 ---
 
 ## 4. Job Queue
 
-`file_processing_queue` is a list: `lPush` enqueues, `rPop` dequeues (FIFO), `lLen` gives the length. Producers call `queueJob`, the upload worker drains with `dequeueJob`; jobs are JSON.
+`file_processing_queue` is first in, first out: `queueJob` adds jobs (`lPush`), the upload worker takes them with `dequeueJob` (`rPop`), `lLen` gives the length.
 
 ---
 
-## 5. Rate Limits
+## 5. Reports
 
-Reports and decisions need no lock. A partial unique index on open reports (`reporterKey`, `targetType`, `targetId`) refuses a second open report by the same reporter, which is then treated as reported. A decision resolves its reports with a conditional update (`resolvedAt` still empty) as first step of its transaction, so a parallel decision on one of them waits for that row, finds it resolved and gets `410 Gone`.
+**Rate limits**
 
-Reports on a class have no `reporterKey`, so one reporter can report several of its texts, and a decision resolves only the one report. The panel cannot delete texts of a class: the operator overwrites the text in the database and deletes its cache key (e.g. `cache:subject_data:<classId>`) before choosing `remove`.
+- **Per email address** (Redis): 3 reports a day, then 429; the report can still be sent without an address. Fixed window, `INCR` and `EXPIRE <window> NX` in one `MULTI`, so a crash cannot leave a counter without expiry. Refused requests count too. The address is hashed in the key.
+- **`POST /api/reports`** (in memory, `express-rate-limit`): 5 per minute and 20 per day per reporter (account or session), and 60 per minute per IP against new anonymous sessions. The daily limit keeps one reporter from using up the daily mail quota.
 
-**Rate limits**: fixed window, `INCR` and `EXPIRE <window> NX` in one `MULTI`, so a crash cannot leave a counter without expiry. Over-limit requests still count. Emails are hashed in keys.
+**No locks** (Postgres)
 
-| Key                         | Limit    | When exceeded                                                               |
-| :-------------------------- | :------- | :-------------------------------------------------------------------------- |
-| `report_mail:<hash(email)>` | 3 / day  | Refused with 429, can be sent without address                               |
+- **Duplicate reports**: a partial unique index on open reports (`reporterKey`, `targetType`, `targetId`) refuses a second open report by the same reporter, which is then treated as reported.
+- **Parallel decisions**: a decision first resolves its reports with a conditional update (`resolvedAt` still empty) in its transaction. A parallel decision on one of them waits for that row, finds it resolved and gets `410 Gone`.
+- **Reports on a class** have no `reporterKey`, so one reporter can report several of its texts, and a decision resolves only that one report. The panel cannot delete texts of a class: the operator overwrites the text in the database and deletes its cache key (e.g. `cache:subject_data:<classId>`) before choosing `remove`.
 
-`POST /api/reports` itself is limited in memory by `express-rate-limit`: 5 per minute and 20 per day per reporter (account or session; the daily cap keeps one reporter from using up the daily mail quota), and 60 per minute per IP as a backstop against new anonymous sessions.
+**Mail queue** (Postgres)
 
-**Mail queue** (Postgres, no Redis key): receipts and decision mails to reporters are not sent directly: they are queued in the `mailQueue` table in the same transaction as the report or decision and sent by `processMailQueue` (every minute and right after queueing). A run is skipped while another is still sending (in-process flag, one server process). A failed mail (Brevo error, also Brevo's daily quota of the free plan) is tried again an hour later, and dropped with an error log once it has failed for 7 days. The operator digest (hourly, only when reports came in during the last full hour) is sent directly and only logged when it fails.
+- Receipts and decision mails to reporters are stored in `mailQueue` in the same transaction as the report or decision. `processMailQueue` sends them every minute and right after queueing, and skips a run while another is still sending (in-process flag, one server process).
+- A failed mail (Brevo error, also the daily quota of the free plan) is tried again an hour later and dropped with an error log once it has failed for 7 days.
+- The operator digest (hourly, only if reports came in during the last full hour) is sent directly and only logged when it fails.

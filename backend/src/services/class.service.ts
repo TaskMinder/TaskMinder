@@ -1,4 +1,3 @@
-import { RequestError } from "../@types/requestError.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { Session, SessionData } from "express-session";
 import { Db, prisma } from "../config/prisma.js";
@@ -10,6 +9,7 @@ import { redisStore } from "../config/redis.js";
 import fs from "fs/promises";
 import path from "path";
 import { FINAL_UPLOADS_DIR } from "../config/upload.js";
+import { invalidateAuthorNames } from "../utils/author.names.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import {
   changeClassCodeTypeParams,
@@ -117,13 +117,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     // find class and fetch all relevant fields
     const classInfo = await prisma.class.findUnique({
@@ -146,27 +140,14 @@ const classService = {
       }
     });
     if (!classInfo) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Can not find class",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Can not find class");
     }
     let decryptedClassCode: string;
     try {
       decryptedClassCode = encryptionManager.decrypt(classInfo.classCode);
     }
     catch {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message:
-          "Failed to decrypt class code. The stored value may be corrupted or encrypted with a different key.",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Failed to decrypt class code. The stored value may be corrupted or encrypted with a different key.");
     }
 
     const decryptedClassInfo = {
@@ -192,13 +173,7 @@ const classService = {
 
     // reject if user is already in a class
     if (session.classId) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "User logged in into class",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "User logged in into class");
     }
     // create class with retry attempt fallback
     const maxAttempts = 10;
@@ -250,23 +225,11 @@ const classService = {
           // unique constraint collision, retry
           continue;
         }
-        const reqErr: RequestError = {
-          name: "Internal Server Error",
-          status: 500,
-          message: "Could not create class in database, please try again",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Internal Server Error", 500, "Could not create class in database, please try again");
       }
     }
 
-    const err: RequestError = {
-      name: "Internal Server Error",
-      status: 500,
-      message: "Could not generate a unique class code. Please try again.",
-      expected: true
-    };
-    throw err;
+    throwError("Internal Server Error", 500, "Could not generate a unique class code. Please try again.");
   },
   /*
   joinClass(
@@ -279,22 +242,10 @@ const classService = {
     const { classCode } = reqData;
     const accountId = session.account?.accountId;
     if (encryptionManager.isEncrypted(classCode)) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Invalid class code (starting with encryption prefix)",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Invalid class code (starting with encryption prefix)");
     }
     if (session.classId) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Already in a class",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Already in a class");
     }
     await assertSessionAccountNotBanned(session);
     // try to find class by hash
@@ -305,13 +256,7 @@ const classService = {
       }
     });
     if (!targetClass) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Invalid class code",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Invalid class code");
     }
     // sync session
     if (accountId !== undefined) {
@@ -323,14 +268,7 @@ const classService = {
         if (existingJoin) {
           // DB says user is in a class, but it's not the one they're trying to join
           if (existingJoin.classId !== targetClass.classId) {
-            const err: RequestError = {
-              name: "Conflict",
-              status: 409,
-              message:
-                "Account is already linked to a different class in the database.",
-              expected: true
-            };
-            throw err;
+            throwError("Conflict", 409, "Account is already linked to a different class in the database.");
           }
         }
         else {
@@ -361,13 +299,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     // if account exists (user is logged in), remove from DB
     // check for cases (e.g. only admin left)
@@ -387,14 +319,7 @@ const classService = {
         if (!currentUserMemberInfo) {
           delete session.classId;
           delete session.account;
-          const err: RequestError = {
-            name: "Unauthorized",
-            status: 401,
-            message:
-              "Session account not found in the class. Logging out of class",
-            expected: true
-          };
-          throw err;
+          throwError("Unauthorized", 401, "Session account not found in the class. Logging out of class");
         }
 
         // admin cases
@@ -402,14 +327,7 @@ const classService = {
         if (leavingUserIsAdmin) {
           // only one member left
           if (allMembers.length === 1) {
-            const err: RequestError = {
-              name: "Conflict",
-              status: 409,
-              message:
-                "You are the only admin and user in this class. Please delete the class instaed.",
-              expected: true
-            };
-            throw err;
+            throwError("Conflict", 409, "You are the only admin and user in this class. Please delete the class instaed.");
           }
 
           // if only one admin left
@@ -417,14 +335,7 @@ const classService = {
             member => member.permissionLevel === 3
           );
           if (adminsInClass.length === 1) {
-            const err: RequestError = {
-              name: "Conflict",
-              status: 409,
-              message:
-                "You are the only admin. Please promote another member before leaving or delete the class.",
-              expected: true
-            };
-            throw err;
+            throwError("Conflict", 409, "You are the only admin. Please promote another member before leaving or delete the class.");
           }
         }
         const removedMembership = await tx.joinedClass.deleteMany({
@@ -436,22 +347,15 @@ const classService = {
         if (removedMembership.count === 0) {
           delete session.classId;
           delete session.account;
-          const err: RequestError = {
-            name: "Unauthorized",
-            status: 401,
-            message:
-              "Session account not found in the class. Logging out of class",
-            expected: true
-          };
-          throw err;
+          throwError("Unauthorized", 401, "Session account not found in the class. Logging out of class");
         }
-        // delete cache of upload metadata as author may not be in class anymore
-        await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
         // delete joinedTeams, homeworkCheck and set relevant upload author to null
         await removeMemberData(tx, session.account!.accountId, classId);
-        logger.info(`User ${session.account} left class: ${classId}`);
-        emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS);
       });
+      // cached homework, events and uploads still name the former member
+      await invalidateAuthorNames(classId, [session.account.accountId]);
+      logger.info(`User ${session.account.accountId} left class: ${classId}`);
+      emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS);
     };
     delete session.classId;
     emitSocketToClass(classId, SOCKET_EVENTS.MEMBERS);
@@ -467,13 +371,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     const room = `class:${session.classId}`;
     // delete everything from this class in transaction to enable rollback
@@ -545,13 +443,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     await prisma.$transaction(async tx => {
       for (const member of classMembers) {
@@ -575,13 +467,7 @@ const classService = {
       });
 
       if (!adminExists) {
-        const err: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "At least one logged in admin must be remaining after this action.",
-          expected: true
-        };
-        throw err;
+        throwError("Bad Request", 400, "At least one logged in admin must be remaining after this action.");
       }
     });
     emitSocketToClass(classId, SOCKET_EVENTS.MEMBERS);
@@ -601,13 +487,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     // find all members in class, only extract username, accountId and permissionLevel
     const classMembers = await prisma.joinedClass.findMany({
@@ -650,13 +530,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     const kickedAccountIds = new Set(classMembers.map(m => m.accountId));
 
@@ -669,16 +543,8 @@ const classService = {
           }
         });
         if (removedMembership.count === 0) {
-          const err: RequestError = {
-            name: "Bad Request",
-            status: 400,
-            message: "User does not exist in this class",
-            expected: true
-          };
-          throw err;
+          throwError("Bad Request", 400, "User does not exist in this class");
         }
-        // delete cache of upload metadata to avoid null authors
-        await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
         await removeMemberData(tx, classMember.accountId, classId);
       }
       // Check if there is at least one admin left
@@ -690,15 +556,12 @@ const classService = {
       });
 
       if (!adminExists) {
-        const err: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "At least one logged in admin must be remaining after this action.",
-          expected: true
-        };
-        throw err;
+        throwError("Bad Request", 400, "At least one logged in admin must be remaining after this action.");
       }
     });
+
+    // cached homework, events and uploads still name the kicked members
+    await invalidateAuthorNames(classId, [...kickedAccountIds]);
 
     // Destroy sessions of kicked members
     try {
@@ -744,13 +607,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     await prisma.class.update({
       where: {
@@ -777,25 +634,13 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     try {
       await removeLoggedOutSessions(classId);
     }
     catch {
-      const err: RequestError = {
-        name: "Internal Server Error",
-        status: 500,
-        message: "Error while cleaning unregistered users of class",
-        expected: true
-      };
-      throw err;
+      throwError("Internal Server Error", 500, "Error while cleaning unregistered users of class");
     }
   },
   /*
@@ -815,13 +660,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     await prisma.class.update({
       where: {
@@ -848,13 +687,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     const code = await rotateClassCode(classId);
     announceClassCodeChange(classId);
@@ -874,13 +707,7 @@ const classService = {
     const { id: classId } = reqParams;
     // check id from request against session value
     if (classId !== parseInt(session.classId!)) {
-      const err: RequestError = {
-        name: "Forbidden",
-        status: 403,
-        message: "Request params /:id differs from session classId",
-        expected: true
-      };
-      throw err;
+      throwError("Forbidden", 403, "Request params /:id differs from session classId");
     }
     await prisma.class.update({
       where: {

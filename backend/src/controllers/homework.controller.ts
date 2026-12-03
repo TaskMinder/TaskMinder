@@ -4,7 +4,7 @@ import homeworkService from "../services/homework.service.js";
 export const addHomework = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     await homeworkService.addHomework(req.body, req.session);
-    res.sendStatus(200);
+    res.sendStatus(201);
   }
   catch (error) {
     next(error);

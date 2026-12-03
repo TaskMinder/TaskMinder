@@ -106,7 +106,7 @@ export const queueFileUpload = async (req: Request, res: Response, next: NextFun
     
     await uploadService.queueFileUpload(files, req.session, req.body, reservedBytes);
     
-    res.sendStatus(200);
+    res.sendStatus(201);
   }
   catch (error) {
     if (error && typeof error === "object" && (error as Record<string, unknown>).reservationRolledBack) {

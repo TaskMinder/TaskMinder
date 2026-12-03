@@ -1,5 +1,6 @@
 import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
+import { ALL_TEAMS, OTHER_SUBJECT } from "../config/constants.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { ReportTargetType } from "../prisma/generated/prisma/enums.js";
 import { MODERATION_URL, SUPPORT_EMAIL, sendMail } from "../config/mail.js";
@@ -15,10 +16,6 @@ const DAY_SECONDS = 24 * 60 * 60;
 const HOUR_MS = 60 * 60 * 1000;
 // reporters can type in any address: few mails per address and day, so no mail bombing of others
 const REPORTS_PER_CONTACT_PER_DAY = 3;
-
-// ids app shows as "all" or "other" instead of team or subject
-const ALL_TEAMS = -1;
-const OTHER_SUBJECT = -1;
 
 type ReportTarget = {
   targetAccountId: number | null;

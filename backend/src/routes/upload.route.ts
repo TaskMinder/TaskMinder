@@ -4,6 +4,7 @@ import uploadController from "../controllers/upload.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import uploadMiddleware from "../middleware/upload.middleware.js";
 import { validate } from "../middleware/validation.middleware.js";
+import { filterWords } from "../middleware/word.filter.middleware.js";
 import { 
   deleteUploadSchema, 
   getUploadFileSchema, 
@@ -18,6 +19,8 @@ import {
 // upload rate limiters
 const readUploadLimiter = rateLimit({ windowMs: 1000, limit: 30 });
 const writeUploadLimiter = rateLimit({ windowMs: 1000, limit: 10 });
+
+const filterUploadWords = filterWords("uploadName", "uploadDescription");
 
 const router = express.Router();
 
@@ -39,6 +42,7 @@ router.post(
   uploadMiddleware.normalizeFiles,
   uploadMiddleware.preflightStorageQuotaCheck,
   validate(uploadFileSchema),
+  filterUploadWords,
   uploadController.queueFileUpload
 );
 // get single file (preview or download)
@@ -52,6 +56,7 @@ router.patch(
   uploadMiddleware.attachUploadCleanupOnFail,
   uploadMiddleware.handleFileUpload,
   validate(editUploadSchema),
+  filterUploadWords,
   uploadMiddleware.normalizeFilesOptional,
   uploadMiddleware.preflightEditStorageQuotaCheck,
   uploadController.editUpload
@@ -67,6 +72,7 @@ router.post(
   writeUploadLimiter, 
   checkAccess(["CLASS", "EDITOR"]), 
   validate(addUploadRequestSchema), 
+  filterWords("uploadRequestName"),
   uploadController.createUploadRequest
 );
 // delete upload request

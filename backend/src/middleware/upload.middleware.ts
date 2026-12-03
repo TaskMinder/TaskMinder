@@ -12,11 +12,11 @@ import {
 import path from "path";
 import { Request, Response, NextFunction } from "express";
 import mime from "mime-types";
-import { RequestError } from "../@types/requestError.js";
 import { randomUUID } from "crypto";
 import { prisma } from "../config/prisma.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { getUploadedFiles, performUploadCleanup, registerReservedBytes, registerTempFiles } from "../utils/upload.cleanup.js";
+import { createRequestError, throwError } from "../utils/common.functions.js";
 
 const normalizeMimeType = (mimeType: string): string => MIME_CANONICAL_ALIASES[mimeType] ?? mimeType;
 
@@ -36,13 +36,7 @@ export const normalizeFiles = (req: Request,
   // getUploadedFiles normalizes the files or returns [] if invalid
   const files = getUploadedFiles(req, res);
   if (files.length === 0) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "No file was uploaded",
-      expected: true
-    };
-    return next(err);
+    throwError("Bad Request", 400, "No file was uploaded");
   }
   req.allFiles = files;
   res.locals.allFiles = files;
@@ -80,13 +74,7 @@ export const preflightStorageQuotaCheck = async (
   const totalUploadSize = files.reduce((sum, file) => sum + BigInt(file.size), 0n);
 
   if (totalUploadSize <= 0n) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "No files were uploaded",
-      expected: true
-    };
-    return next(err);
+    throwError("Bad Request", 400, "No files were uploaded");
   }
   const classIdNum = parseInt(req.session.classId!, 10);
 
@@ -123,26 +111,14 @@ export const preflightEditStorageQuotaCheck = async (
   const totalUploadSize = files.reduce((sum, file) => sum + BigInt(file.size ?? 0), 0n);
 
   if (totalUploadSize <= 0n) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "This request indicates that files were uploaded, but their size is <= 0",
-      expected: true
-    };
-    return next(err);
+    throwError("Bad Request", 400, "This request indicates that files were uploaded, but their size is <= 0");
   }
 
   const classIdNum = parseInt(req.session.classId!, 10);
   const uploadId = Number(req.params.id);
 
   if (Number.isNaN(uploadId)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "Invalid upload id.",
-      expected: true
-    };
-    return next(err);
+    throwError("Bad Request", 400, "Invalid upload id.");
   }
 
   try {
@@ -153,13 +129,7 @@ export const preflightEditStorageQuotaCheck = async (
       });
 
       if (!uploadData || uploadData.classId !== classIdNum) {
-        const err: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Upload not found.",
-          expected: true
-        };
-        throw err;
+        throwError("Not Found", 404, "Upload not found.");
       }
 
       const oldFilesSize = uploadData.Files.reduce((sum, file) => sum + BigInt(file.size), 0n);
@@ -206,13 +176,7 @@ export const checkClassFileCountLimit = async (
   // TODO @Mingqi: is does not count the files that are being uploaded, 
   // since this would be computationally more expensive, consider to move after other middleware, where filesCount is available.
   if (fileCount >= MAX_FILES_PER_CLASS) {
-    const err: RequestError = {
-      name: "Content Too Large",
-      status: 413,
-      message: "Upload limit reached: this class already has the maximum number of files allowed.",
-      expected: true
-    };
-    return next(err);
+    throwError("Content Too Large", 413, "Upload limit reached: this class already has the maximum number of files allowed.");
   }
 
   next();
@@ -307,24 +271,12 @@ export const secureFileFilter = (
   // Check extension
   const ext = path.extname(file.originalname).toLowerCase();
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type not supported",
-      expected: true
-    };
-    return cb(err);
+    return cb(createRequestError("Bad Request", 400, "MIME-Type not supported"));
   }
 
   // Check client-provided MIME type
   if (!ALLOWED_MIMES.includes(file.mimetype)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type not supported",
-      expected: true
-    };
-    return cb(err);
+    return cb(createRequestError("Bad Request", 400, "MIME-Type not supported"));
   }
 
   // Check for obvious mismatches
@@ -338,13 +290,7 @@ export const secureFileFilter = (
     if (extensionAllowsMime) {
       return cb(null, true);
     }
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "MIME-Type not supported",
-      expected: true
-    };
-    return cb(err);
+    return cb(createRequestError("Bad Request", 400, "MIME-Type not supported"));
   }
 
   cb(null, true);
@@ -371,41 +317,17 @@ export const handleFileUpload = (req: Request, res: Response, next: NextFunction
   upload(req, res, err => {
     if (err instanceof multer.MulterError) {
       if (err.code === "LIMIT_FILE_SIZE") {
-        const error: RequestError = {
-          name: "Content Too Large",
-          status: 413,
-          message: "File size limit exceeded",
-          expected: true
-        };
-        return next(error);
+        return next(createRequestError("Content Too Large", 413, "File size limit exceeded"));
       }
       if (err.code === "LIMIT_UNEXPECTED_FILE") {
-        const error: RequestError = {
-          name: "Bad Request",
-          status: 413,
-          message: "Too many files uploaded",
-          expected: true
-        };
-        return next(error);
+        return next(createRequestError("Bad Request", 413, "Too many files uploaded"));
       }
-      const error: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: err.message,
-        expected: true
-      };
-      return next(error);
+      return next(createRequestError("Bad Request", 400, err.message));
     }
     // busboy parse errors (e.g. truncated multipart body from iOS WebKit or aborted uploads)
     // are client errors, not server errors
     if (err instanceof Error && MULTIPART_PARSE_ERRORS.has(err.message)) {
-      const error: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Upload incomplete: the file data could not be read completely",
-        expected: true
-      };
-      return next(error);
+      return next(createRequestError("Bad Request", 400, "Upload incomplete: the file data could not be read completely"));
     }
     if (err) {
       return next(err);
@@ -431,22 +353,10 @@ const reserveStorage = async (
     }
   });
   if (!classQuota) {
-    const err: RequestError = {
-      name: "Not Found",
-      status: 404,
-      message: "Class not found",
-      expected: true
-    };
-    throw err;
+    throwError("Not Found", 404, "Class not found");
   }
   if (classQuota.storageUsedBytes + bytesToReserve > classQuota.storageQuotaBytes) {
-    const err: RequestError = {
-      name: "Content Too Large",
-      status: 413,
-      message: "Class storage quota will be exceeded",
-      expected: true
-    };
-    throw err;
+    throwError("Content Too Large", 413, "Class storage quota will be exceeded");
   }
   await tx.class.update({
     where: { classId: classIdNum },

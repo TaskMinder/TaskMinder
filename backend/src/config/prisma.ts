@@ -6,7 +6,7 @@ const adapter = new PrismaPg({
   connectionString: envConfig.databaseUrl
 });
 
-// private authorship for moderation, only returned when selected
+// ids are for moderation, only returned when selected; the class gets names (utils/author.names.ts)
 const AUTHOR_IDS = { authorAccountId: true, lastEditorAccountId: true } as const;
 
 export const prisma = new PrismaClient({

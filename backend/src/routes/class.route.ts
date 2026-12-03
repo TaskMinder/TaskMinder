@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import classController from "../controllers/class.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import { validate } from "../middleware/validation.middleware.js";
+import { filterWords } from "../middleware/word.filter.middleware.js";
 import { 
   changeClassNameSchema,
   changeClassCodeSchema,
@@ -26,7 +27,14 @@ const writeClassLimiter = rateLimit({ windowMs: 1000, limit: 10 });
 const router = express.Router();
 
 router.get("/:id", readClassLimiter, checkAccess(["CLASS"]), validate(getClassInfoSchema), classController.getClassInfo);
-router.post("/", writeClassLimiter, checkAccess(["ACCOUNT"]), validate(createClassSchema), classController.createClass);
+router.post(
+  "/",
+  writeClassLimiter,
+  checkAccess(["ACCOUNT"]),
+  validate(createClassSchema),
+  filterWords("classDisplayName"),
+  classController.createClass
+);
 router.post("/join", writeClassLimiter, validate(joinClassSchema), classController.joinClass);
 router.delete("/:id/members/me", writeClassLimiter, checkAccess(["CLASS"]), validate(leaveClassSchema), classController.leaveClass);
 router.delete("/:id", writeClassLimiter, checkAccess(["CLASS", "ADMIN"]), validate(deleteClassSchema), classController.deleteClass);
@@ -53,7 +61,14 @@ router.post(
   validate(kickLoggedOutUsersSchema), 
   classController.kickLoggedOutUsers
 );
-router.patch("/:id/name", writeClassLimiter, checkAccess(["CLASS", "MANAGER"]), validate(changeClassNameSchema), classController.changeClassName);
+router.patch(
+  "/:id/name",
+  writeClassLimiter,
+  checkAccess(["CLASS", "MANAGER"]),
+  validate(changeClassNameSchema),
+  filterWords("classDisplayName"),
+  classController.changeClassName
+);
 router.patch(
   "/:id/code", 
   writeClassLimiter, 

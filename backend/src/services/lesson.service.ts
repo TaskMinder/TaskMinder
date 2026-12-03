@@ -2,13 +2,12 @@ import { CACHE_KEY_PREFIXES, generateCacheKey, redisClient } from "../config/red
 import { prisma } from "../config/prisma.js";
 import logger from "../config/logger.js";
 import { isValidTeamId, isValidSubjectId, dateChecker } from "../utils/validate.functions.js";
-import { BigIntreplacer } from "../utils/common.functions.js";
+import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { updateCacheData, invalidateCache } from "../config/redis.js";
 import { Session, SessionData } from "express-session";
 import { setLessonDataTypeBody } from "../schemas/lesson.schema.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
-import { RequestError } from "../@types/requestError.js";
 
 const lessonService = {
   async setLessonData(
@@ -71,13 +70,7 @@ const lessonService = {
     } 
     catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        const reqErr: RequestError = {
-          name: "Conflict",
-          status: 409,
-          message: "Duplicate lesson: two lessons share the same weekDay, lessonNumber, subjectId and teamId",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Conflict", 409, "Duplicate lesson: two lessons share the same weekDay, lessonNumber, subjectId and teamId");
       }
       
       logger.error(`setLessonData failed with unexpected database error: ${err}`);

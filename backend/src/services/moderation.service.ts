@@ -3,10 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 import { Request } from "express";
 import { Db, prisma } from "../config/prisma.js";
 import { envConfig } from "../config/env.js";
-import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import logger from "../config/logger.js";
 import { disconnectAccountSockets, emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { destroySession, MODERATOR_SESSION_MS, regenerateSession } from "../config/session.js";
+import { invalidateAuthorNames } from "../utils/author.names.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import { throwError } from "../utils/common.functions.js";
 import { processMailQueue, queueMails } from "../utils/mail.queue.js";
@@ -43,7 +43,7 @@ export type Moderator = { ip: string | undefined; sessionId: string };
 // runs after commit: caches and sockets
 type AnnounceRemoval = () => Promise<void>;
 // class the banned account was removed from; promotedAccountId: new admin, null when none was needed or possible
-type ClassRemoval = { classId: number; promotedAccountId: number | null };
+type ClassRemoval = { classId: number; bannedAccountId: number; promotedAccountId: number | null };
 type AppliedDecision = {
   // null when nothing was removed (also when content was already gone)
   announceRemoval: AnnounceRemoval | null;
@@ -186,7 +186,7 @@ async function banAccount(tx: Db, accountId: number, ground: DecisionGround, rea
   const { classId } = membership;
   await tx.joinedClass.delete({ where: { accountId } });
   await removeMemberData(tx, accountId, classId);
-  return { classId, promotedAccountId: await promoteAdminIfMissing(tx, classId) };
+  return { classId, bannedAccountId: accountId, promotedAccountId: await promoteAdminIfMissing(tx, classId) };
 }
 
 async function findAccountInfo(accountId: number | null): Promise<AccountInfo> {
@@ -280,9 +280,9 @@ async function announceDecision(report: Report, decision: resolveReportTypeBody,
   }
   const { classRemoval } = applied;
   if (classRemoval !== null) {
-    const { classId, promotedAccountId } = classRemoval;
-    // removed uploader shows up in upload metadata
-    steps.push(() => invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString()));
+    const { classId, bannedAccountId, promotedAccountId } = classRemoval;
+    // cached homework, events and uploads still name the banned account
+    steps.push(() => invalidateAuthorNames(classId, [bannedAccountId]));
     steps.push(() => emitSocketToClass(classId, SOCKET_EVENTS.MEMBERS));
     steps.push(() => emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS));
     const promoted = promotedAccountId === null ? "" : `, account ${promotedAccountId} was made admin`;

@@ -1,21 +1,19 @@
 import crypto from "crypto";
 import { Request, Response, NextFunction } from "express";
-import { RequestError } from "../@types/requestError.js";
 import logger from "../config/logger.js";
+import { throwError } from "../utils/common.functions.js";
 
 const CSRF_TOKEN_BYTES = 32;
 const CSRF_TOKEN_HEX_LENGTH = CSRF_TOKEN_BYTES * 2;
 
 function throwCsrfUnauthorized(): never {
-  const err: RequestError = {
-    name: "Unauthorized",
-    status: 401,
-    message: "CSRF Check failed: Missing or invalid CSRF token. " +
+  throwError(
+    "Unauthorized",
+    401,
+    "CSRF Check failed: Missing or invalid CSRF token. " +
       "This API is currently intended for browser-based usage only. " +
-      "Please use the application via a web browser instead of calling the API directly.",
-    expected: true
-  };
-  throw err;
+      "Please use the application via a web browser instead of calling the API directly."
+  );
 }
 
 function generateCSRFToken(): string {
@@ -104,13 +102,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
   }
   catch (error) {
     logger.error(`CSRF Check: Unexpected error during token comparison: ${error}`);
-    const err: RequestError = {
-      name: "Internal Server Error",
-      status: 500,
-      message: "Internal Server Error",
-      expected: false
-    };
-    throw err;
+    throwError("Internal Server Error", 500, "Internal Server Error", false);
   }
 
   if (!tokensMatch) {

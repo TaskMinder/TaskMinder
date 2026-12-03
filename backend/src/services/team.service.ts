@@ -1,10 +1,9 @@
 import { Session, SessionData } from "express-session";
-import { RequestError } from "../@types/requestError.js";
 import { prisma } from "../config/prisma.js";
 import logger from "../config/logger.js";
 import { CACHE_KEY_PREFIXES, generateCacheKey, redisClient } from "../config/redis.js";
 import { isValidTeamId } from "../utils/validate.functions.js";
-import { BigIntreplacer } from "../utils/common.functions.js";
+import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
 import { setJoinedTeamsTypeBody, setTeamsTypeBody } from "../schemas/team.schema.js";
 import fs from "fs/promises";
@@ -63,13 +62,7 @@ const teamService = {
     const teamNames = teams.map(t => t.name.trim().toLowerCase());
     const uniqueNames = new Set(teamNames);
     if (teamNames.length !== uniqueNames.size) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Duplicate team names are not allowed",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Duplicate team names are not allowed");
     }
 
     const existingTeams = await prisma.team.findMany({
@@ -165,13 +158,7 @@ const teamService = {
           });
 
           if (updated.count === 0) {
-            const err: RequestError = {
-              name: "Not Found",
-              status: 404,
-              message: "Team not found for update",
-              expected: true
-            };
-            throw err;
+            throwError("Not Found", 404, "Team not found for update");
           }
         }
       }

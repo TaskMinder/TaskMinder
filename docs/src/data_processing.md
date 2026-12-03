@@ -88,8 +88,8 @@ This documentation describes all database tables defined in the current Prisma s
 | Event.teamId            | Integer   | Links event to a specific team             | Reveals group-specific activities                                          |
 | Event.accountId         | Integer?  | Owner account for private events; `null` for shared events | Links private event data to a specific user; may enable activity profiling |
 | Event.createdAt         | BigInt    | Record creation timestamp                  | -                                                                          |
-| Event.authorAccountId   | Integer?  | Private authorship for moderation: account that created the event, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
-| Event.lastEditorAccountId | Integer? | Private authorship for moderation: last account that created or edited the event; `null` after an anonymous edit | Links shared content to the person who last changed it |
+| Event.authorAccountId   | Integer?  | Account that created the event, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
+| Event.lastEditorAccountId | Integer? | Last account that created or edited the event; `null` after an anonymous edit | Links shared content to the person who last changed it |
 | EventType.eventTypeId   | Integer   | Unique event type identifier               | -                                                                          |
 | EventType.classId       | Integer   | Links type to a specific class             | -                                                                          |
 | EventType.name          | String    | Category name (e.g., "Exam", "Field Trip") | Adds context that could have privacy implications (e.g., "Detention")      |
@@ -101,7 +101,7 @@ This documentation describes all database tables defined in the current Prisma s
 - Free-text fields (`name`, `description`) are high-risk for unintentional storage of personal data.
 - The combination of event data, when linked to a `Class`, can reveal detailed schedules and activities for a specific group of students.
 - For private events, `accountId` links the event and its contents to the owning account and restricts visibility to that user.
-- `authorAccountId` and `lastEditorAccountId` record who created and who last changed an event. They are never returned by the API, are not part of the cached event data in Redis and are set to `null` when the account is permanently deleted.
+- `authorAccountId` and `lastEditorAccountId` record who created and who last changed an event. The ids are never returned by the API and not part of the cached event data in Redis; class members get the usernames instead (`authorName`, `lastEditorName`), only while the account is a member of the class. The ids are set to `null` when the account is permanently deleted.
 
 **Solutions**:
 
@@ -126,8 +126,8 @@ This documentation describes all database tables defined in the current Prisma s
 | Homework.teamId          | Integer   | Links homework to a specific team  | Reveals team-based assignments                           |
 | Homework.accountId       | Integer?  | Owner account for private homework; `null` for shared homework | Links private homework to a specific user; may enable activity profiling |
 | Homework.createdAt       | BigInt    | Record creation timestamp | -                                                                 |
-| Homework.authorAccountId | Integer? | Private authorship for moderation: account that created the homework, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
-| Homework.lastEditorAccountId | Integer? | Private authorship for moderation: last account that created or edited the homework; `null` after an anonymous edit | Links shared content to the person who last changed it |
+| Homework.authorAccountId | Integer? | Account that created the homework, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
+| Homework.lastEditorAccountId | Integer? | Last account that created or edited the homework; `null` after an anonymous edit | Links shared content to the person who last changed it |
 | HomeworkCheck.checkId    | Integer   | Unique check identifier| -                                                                    |
 | HomeworkCheck.accountId  | Integer   | Student identifier     | Direct link to student performance                                   |
 | HomeworkCheck.homeworkId | Integer   | Assignment reference   | Creates detailed academic profile when combined with `accountId`     |
@@ -138,7 +138,7 @@ This documentation describes all database tables defined in the current Prisma s
 - The `HomeworkCheck` table creates a direct, persistent record of individual student performance and behavior (completion status).
 - This data is highly valuable for academic analytics but is privacy-sensitive and can be used for student profiling.
 - For private homework, `accountId` links the assignment and its contents to the owning account and restricts visibility to that user.
-- `authorAccountId` and `lastEditorAccountId` record who created and who last changed a homework entry. They are never returned by the API, are not part of the cached homework data in Redis and are set to `null` when the account is permanently deleted.
+- `authorAccountId` and `lastEditorAccountId` record who created and who last changed a homework entry. The ids are never returned by the API and not part of the cached homework data in Redis; class members get the usernames instead (`authorName`, `lastEditorName`), only while the account is a member of the class. The ids are set to `null` when the account is permanently deleted.
 
 ---
 
@@ -240,7 +240,7 @@ This documentation describes all database tables defined in the current Prisma s
 | Upload.teamId           | Integer   | Links upload to a specific team              | **Creates connection between users and shared content**             |
 | Upload.accountId        | Integer   | Identifier of user who uploaded              | **Direct link to user and their shared content**                    |
 | Upload.classId          | Integer   | Links upload to a specific class             | -                                                                   |
-| Upload.lastEditorAccountId | Integer? | Private authorship for moderation: last account that uploaded or edited the upload (also only its name or description); `null` after an anonymous edit | Links shared content to the person who last changed it |
+| Upload.lastEditorAccountId | Integer? | Last account that uploaded or edited the upload (also only its name or description); `null` after an anonymous edit | Links shared content to the person who last changed it |
 | UploadRequest.uploadRequestId   | Integer   | Unique upload request identifier             | -                                                         |
 | UploadRequest.uploadRequestName | String    | User-provided title of the upload request    | **May contain personal or sensitive descriptions**        |
 | UploadRequest.classId           | Integer   | Links request to a specific class            | Reveals class involvement                                 |
@@ -256,7 +256,7 @@ This documentation describes all database tables defined in the current Prisma s
 
 - **Content Profiling**: The combination of `uploadName`, `uploadDescription`, `uploadType`, `mimeType`, and `size` can create detailed profiles of what type of content users and teams are sharing.
 - **User Attribution**: The `accountId` field directly links uploaded content to specific users, creating a permanent record of who shared what.
-- `lastEditorAccountId` records who last changed an upload. It is never returned by the API, is not part of the cached upload metadata in Redis and is set to `null` when the account is permanently deleted.
+- `lastEditorAccountId` records who last changed an upload. The id is never returned by the API and not part of the cached upload metadata in Redis; class members get the username instead (`lastEditorName`), only while the account is a member of the class. The id is set to `null` when the account is permanently deleted.
 - **Team Dynamics**: Upload patterns (frequency, size, type) can reveal team collaboration dynamics and potentially identify active vs. inactive members.
 - **Temporal Tracking**: Timestamps enable detailed analysis of when users are active and how they collaborate over time.
 
@@ -302,7 +302,9 @@ This documentation describes all database tables defined in the current Prisma s
 - **Account deletion**: references are set to `null`; the account id inside `reporterKey` of an open report stays until it is resolved.
 - **Operator mail**: the operator gets one mail per hour in which reports came in (at most 24 a day), holding only the number of new and open reports and the panel address, never content.
 - **Panel**: password, own session cookie, 3-hour login. The password is shared, so each login and decision is logged with the IP address and a hash of the panel session id
-- **Visibility**: class members cannot see whether an item was reported; private author ids are never returned by the API.
+- **Visibility**: class members cannot see whether an item was reported; author ids are never returned by the API, only usernames of current class members.
+- **Word filter**: texts other users can see are compared with the list in `config/blocked.words.ts` before they are stored (`filterWords` middleware, App Store guideline 1.2). A match is refused with 422 and the word; nothing is stored and no report or ban follows. Not checked: personal homework and events, file contents, reports and texts stored before the filter existed. The terms of use (no. 5) describe it (DSA Art. 14(1)).
+- **Reports by mail**: people outside of a class report illegal content to support@taskminder.de (DSA Art. 16, terms of use no. 5). These reports are not in the panel: receipt and decision are answered by hand.
 - **Decisions**: made by a person. The decision mail and ban message (DSA Art. 16(5), 17) state decision, ground, reasons and how to appeal: by mail to support@taskminder.de, naming the report number or username, plus the right to go to court. A ban also resolves the open reports on the banned account from every class. Accepted ban appeals are lifted in the panel; removed content cannot be restored.
 - **Bans**: a ban removes the account from its class like a kick (joined teams, homework checks and uploader of its uploads go too); an unban does not restore the membership. If the class then has no admin, its longest member becomes admin; a class without another member stays without admin.
 
@@ -347,7 +349,7 @@ Combining data across tables enables the creation of highly detailed user profil
 
 Our Redis architecture serves as a cache to temporarily store data, reducing database load and improving performance. Cached data is automatically cleared when the corresponding data is deleted from the database. The following types of content are stored:
 
-* Homework, events, lessons, timetables, teams, substitutions and upload metadata for each class (without the private author and last editor ids of homework, events and uploads)
+* Homework, events, lessons, timetables, teams, substitutions and upload metadata for each class (with the usernames of authors and last editors who are members of the class, without their ids)
 * Authenticated user and class information
 * User sessions (from express-session) and moderation panel sessions (3 hours)
 * Daily counters of reports per contact address, keyed by a hash of the email address (expire after 24 hours)

@@ -1,0 +1,47 @@
+import { BLOCKED_WORDS } from "../config/blocked.words.js";
+
+const LETTERS_WRITTEN_AS: Record<string, string> = {
+  "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"
+};
+
+// "hure" also finds "huure", "nigger" needs both g (Niger is a country). normalize() leaves at most
+// two equal letters in a row, so every part has a fixed maximum length and matching stays fast
+function toPattern(entry: string): string {
+  const letters = entry
+    .replaceAll("*", "")
+    .replace(/([a-z])\1|[a-z]/g, run => (run.length === 2 ? run : `${run}{1,2}`))
+    .replaceAll(" ", String.raw`\P{L}{0,3}`);
+  const start = entry.startsWith("*") ? "" : String.raw`(?<!\p{L})`;
+  const end = entry.endsWith("*") ? "" : String.raw`(?!\p{L})`;
+  return start + letters + end;
+}
+
+const BLOCKED_PATTERN = new RegExp(BLOCKED_WORDS.map(toPattern).join("|"), "u");
+
+// same letters for "Fück", "fuuuck" and "FUCK": no case, accents, invisible characters or long repetitions
+function normalize(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    .toLowerCase()
+    .replaceAll("ß", "ss")
+    .replace(/(\p{L})\1{2,}/gu, "$1$1");
+}
+
+// first blocked word in the text (normalized) or null. Catches common spellings, not every disguise:
+// what gets through can still be reported
+export function findBlockedWord(text: string): string | null {
+  const variants = [
+    text,
+    // rich text tags inside of a word: "<b>fu</b>ck"
+    text.replace(/<[^<>]*>/g, ""),
+    // "DuHure" in usernames
+    text.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2"),
+    text.replace(/[013457@$]/g, char => LETTERS_WRITTEN_AS[char])
+  ];
+  for (const variant of variants) {
+    const match = BLOCKED_PATTERN.exec(normalize(variant));
+    if (match) return match[0];
+  }
+  return null;
+}

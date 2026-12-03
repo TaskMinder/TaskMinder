@@ -25,7 +25,7 @@ model Account {
   // personal (account-scoped) homework and events; null accountId on these models means shared
   Homework      Homework[]
   Event         Event[]
-  // private authorship of shared and personal items, never returned in API responses
+  // authorship of shared and personal items; API only returns names of current class members, never ids
   AuthoredHomework   Homework[] @relation("HomeworkAuthor")
   EditedHomework     Homework[] @relation("HomeworkEditor")
   AuthoredEvents     Event[]    @relation("EventAuthor")
@@ -283,7 +283,7 @@ model Upload {
   // uploader of the current files
   accountId           Int?
   classId             Int
-  // private, for moderation: last account that uploaded or edited it; null after anonymous edit
+  // last account that uploaded or edited it; null after anonymous edit
   lastEditorAccountId Int?
 
   Files               FileMetadata[]

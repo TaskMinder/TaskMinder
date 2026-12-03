@@ -80,6 +80,8 @@ type SingleEventData = {
   teamId: number;
   isPinned: boolean;
   accountId: number | null;
+  authorName: string | null;
+  lastEditorName: string | null;
 };
 type EventData = SingleEventData[];
 
@@ -100,6 +102,8 @@ type SingleHomeworkData = {
   teamId: number;
   isPinned: boolean;
   accountId: number | null;
+  authorName: string | null;
+  lastEditorName: string | null;
 };
 type HomeworkData = SingleHomeworkData[];
 
@@ -211,6 +215,7 @@ type SingleUploadData = {
   status: string;
   errorReason: string | null;
   accountName: string | null;
+  lastEditorName: string | null;
   filesCount: number;
   createdAt: string;
   isPinned: boolean;

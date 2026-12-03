@@ -1,8 +1,6 @@
 import bcrypt from "bcrypt";
 import { prisma } from "../config/prisma.js";
 import { Session, SessionData } from "express-session";
-import { RequestError } from "../@types/requestError.js";
-import { CACHE_KEY_PREFIXES } from "../config/redis.js";
 import {
   changePasswordTypeBody,
   changeUsernameTypeBody,
@@ -11,8 +9,9 @@ import {
   loginAccountTypeBody,
   registerAccountTypeBody
 } from "../schemas/account.schema.js";
-import { invalidateCache } from "../config/redis.js";
+import { invalidateAuthorNames } from "../utils/author.names.js";
 import { banStatement } from "../utils/moderation.statements.js";
+import { throwError } from "../utils/common.functions.js";
 
 const SALTROUNDS = 10;
 
@@ -110,26 +109,14 @@ export default {
     // since session.classId can change during concurrent requests
     const classId = parseInt(session.classId!, 10);
     if (session.account) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Already logged in",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Already logged in");
     }
 
     const accountExists = await prisma.account.findFirst({
       where: { username: username, deletedAt: null }
     });
     if (accountExists) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "The requested username is already registered!",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "The requested username is already registered!");
     }
 
     const hashedPassword = await bcrypt.hash(password, SALTROUNDS);
@@ -180,13 +167,7 @@ export default {
     // since session.classId can change during concurrent requests
     const classId = parseInt(session.classId!, 10);
     if (session.account) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Already logged in",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Already logged in");
     }
     const account = await prisma.account.findFirst({
       where: {
@@ -195,23 +176,11 @@ export default {
       }
     });
     if (!account) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Invalid credentials",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Invalid credentials");
     }
     const isPasswordValid = await bcrypt.compare(password, account.password);
     if (!isPasswordValid) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Invalid credentials",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Invalid credentials");
     }
     const accountId = account.accountId;
     session.account = { username, accountId };
@@ -270,13 +239,7 @@ export default {
 
     if (!account){
       delete session.account;
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Account session invalid",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Account session invalid");
     }
     // account and session.account certainly exist here 
     // -> checkAccess.checkAccount middleware
@@ -288,24 +251,12 @@ export default {
     // if user is in a class, evaluate if user is admin
     if (joinedClassAccount) {
       if (joinedClassAccount.permissionLevel === 3) {
-        const err: RequestError = {
-          name: "Conflict",
-          status: 409,
-          message: "The account is still an admin in a class, leave the class first",
-          expected: true
-        };
-        throw err;
+        throwError("Conflict", 409, "The account is still an admin in a class, leave the class first");
       }
     }
     const isPasswordValid = await bcrypt.compare(password, account.password);
     if (!isPasswordValid) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Invalid credentials",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Invalid credentials");
     }
     await prisma.$transaction(async tx => {
       // mark account as deleted
@@ -344,7 +295,7 @@ export default {
       });
     });
     if (joinedClassAccount){
-      await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, joinedClassAccount.classId.toString());
+      await invalidateAuthorNames(joinedClassAccount.classId, [accountId]);
     }
     delete session.account;
   },
@@ -361,13 +312,7 @@ export default {
     });
 
     if (accountWithNewUsername) {
-      const err: RequestError = {
-        name: "Conflict",
-        status: 409,
-        message: "Username already exists, please choose another username.",
-        expected: true
-      };
-      throw err;
+      throwError("Conflict", 409, "Username already exists, please choose another username.");
     }
     // account is certainly not soft-deleted and if found (accessMiddleware)
     // no deletedAt query needed
@@ -379,13 +324,7 @@ export default {
 
     const isPasswordValid = await bcrypt.compare(password, account!.password);
     if (!isPasswordValid) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Invalid credentials",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Invalid credentials");
     }
     // account is certainly not soft-deleted and if found (accessMiddleware)
     // no deletedAt query needed
@@ -398,14 +337,14 @@ export default {
       }
     });
 
-    // update upload metadata cache too, as names have to be refetched if user in a class
+    // update homework, event and upload caches too, as names have to be refetched if user in a class
     const joinedClassAccount = await prisma.joinedClass.findUnique({
       where: {
         accountId: session.account!.accountId
       }
     });
     if (joinedClassAccount){
-      await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, joinedClassAccount.classId.toString());
+      await invalidateAuthorNames(joinedClassAccount.classId, [session.account!.accountId]);
     }
 
     session.account = { username: newUsername, accountId: session.account!.accountId };
@@ -426,24 +365,12 @@ export default {
 
     // check if newPassword contains username
     if (newPassword.toLowerCase().includes(changePasswordAccount!.username.toLowerCase())) {
-      const err: RequestError = {
-        name: "Bad Request",
-        status: 400,
-        message: "Password cannot contain username",
-        expected: true
-      };
-      throw err;
+      throwError("Bad Request", 400, "Password cannot contain username");
     }
 
     const isPasswordValid = await bcrypt.compare(oldPassword, changePasswordAccount!.password);
     if (!isPasswordValid) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "Invalid credentials",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "Invalid credentials");
     }
     const hashedPassword = await bcrypt.hash(newPassword, SALTROUNDS);
     // account is certainly not soft-deleted and if found (accessMiddleware)

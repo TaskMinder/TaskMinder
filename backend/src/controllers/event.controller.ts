@@ -35,7 +35,7 @@ export const getEventTypeStyles = async (req: Request, res: Response, next: Next
 export const addEvent = async (req: Request, res: Response, next: NextFunction): Promise<void>  => {
   try {
     await eventService.addEvent(req.body, req.session);
-    res.sendStatus(200);
+    res.sendStatus(201);
   }
   catch (error) {
     next(error);

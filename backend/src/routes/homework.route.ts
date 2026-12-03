@@ -4,6 +4,7 @@ import homeworkController from "../controllers/homework.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import { addHomeworkSchema, checkHomeworkSchema, deleteHomeworkSchema, editHomeworkSchema, pinHomeworkSchema } from "../schemas/homework.schema.js";
 import { validate } from "../middleware/validation.middleware.js";
+import { filterWords } from "../middleware/word.filter.middleware.js";
 
 // homework rate limiters
 const readHomeworkLimiter = rateLimit({ windowMs: 1000, limit: 30 });
@@ -17,8 +18,15 @@ router.get("/checked", readHomeworkLimiter, checkAccess(["CLASS", "ACCOUNT"]), h
 // write routes only require class access at the route level; the service decides
 // shared vs personal: shared items still require EDITOR, personal items only require
 // a logged-in account (enforced via assertPermissionLevel inside homework.service)
-router.post("/", writeHomeworkLimiter, checkAccess(["CLASS"]), validate(addHomeworkSchema), homeworkController.addHomework);
-router.patch("/:id", writeHomeworkLimiter, checkAccess(["CLASS"]), validate(editHomeworkSchema), homeworkController.editHomework);
+router.post("/", writeHomeworkLimiter, checkAccess(["CLASS"]), validate(addHomeworkSchema), filterWords("content"), homeworkController.addHomework);
+router.patch(
+  "/:id",
+  writeHomeworkLimiter,
+  checkAccess(["CLASS"]),
+  validate(editHomeworkSchema),
+  filterWords("content"),
+  homeworkController.editHomework
+);
 router.delete("/:id", writeHomeworkLimiter, checkAccess(["CLASS"]), validate(deleteHomeworkSchema), homeworkController.deleteHomework);
 
 router.patch("/:id/check", writeHomeworkLimiter, checkAccess(["CLASS", "ACCOUNT"]), validate(checkHomeworkSchema), homeworkController.checkHomework);

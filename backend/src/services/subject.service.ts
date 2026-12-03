@@ -2,12 +2,11 @@ import logger from "../config/logger.js";
 import { CACHE_KEY_PREFIXES, generateCacheKey, redisClient } from "../config/redis.js";
 import { prisma } from "../config/prisma.js";
 import { isValidTeamId } from "../utils/validate.functions.js";
-import { BigIntreplacer } from "../utils/common.functions.js";
+import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
 import { Session, SessionData } from "express-session";
 import { setSubjectsTypeBody } from "../schemas/subject.schema.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
-import { RequestError } from "../@types/requestError.js";
 
 const subjectService = {
   async getSubjectData(session: Session & Partial<SessionData>) {
@@ -128,13 +127,7 @@ const subjectService = {
           });
 
           if (updated.count === 0) {
-            const err: RequestError = {
-              name: "Not Found",
-              status: 404,
-              message: "Subject not found for update",
-              expected: true
-            };
-            throw err;
+            throwError("Not Found", 404, "Subject not found for update");
           }
         }
       }

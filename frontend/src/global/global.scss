@@ -341,6 +341,31 @@ $unimportant-display-values: (
   }
 }
 
+// viewport-fit=cover lets content reach under status bar, notch and home indicator
+// (iOS app, home-screen web app). Keep overlays clear of edges they touch.
+.offcanvas {
+  &.offcanvas-start {
+    padding: var(--safe-area-top) 0 var(--safe-area-bottom) var(--safe-area-left);
+  }
+
+  &.offcanvas-end {
+    padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) 0;
+  }
+
+  &.offcanvas-top {
+    padding: var(--safe-area-top) var(--safe-area-right) 0 var(--safe-area-left);
+  }
+
+  &.offcanvas-bottom {
+    padding: 0 var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+  }
+}
+
+.modal {
+  padding-top: var(--safe-area-top);
+  padding-bottom: var(--safe-area-bottom);
+}
+
 .toast-progress-bar {
   position: relative;
   height: 0.25rem;

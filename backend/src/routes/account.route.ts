@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import userController from "../controllers/account.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import { validate } from "../middleware/validation.middleware.js";
+import { filterWords } from "../middleware/word.filter.middleware.js";
 import { 
   changePasswordSchema, 
   changeUsernameSchema, 
@@ -17,10 +18,17 @@ export const authLimiter = rateLimit({ windowMs: 1000, limit: 10 });
 
 const router = express.Router();
 
-router.post("/register", authLimiter, validate(registerAccountSchema), userController.registerAccount);
+router.post("/register", authLimiter, validate(registerAccountSchema), filterWords("username"), userController.registerAccount);
 router.post("/login", authLimiter, validate(loginAccountSchema), userController.loginAccount);
 router.delete("/me", authLimiter, checkAccess(["ACCOUNT"], { allowBanned: true }), validate(deleteAccountSchema), userController.deleteAccount);
-router.patch("/username", authLimiter, checkAccess(["ACCOUNT"]), validate(changeUsernameSchema), userController.changeUsername);
+router.patch(
+  "/username",
+  authLimiter,
+  checkAccess(["ACCOUNT"]),
+  validate(changeUsernameSchema),
+  filterWords("newUsername"),
+  userController.changeUsername
+);
 router.patch("/password", authLimiter, checkAccess(["ACCOUNT"]), validate(changePasswordSchema), userController.changePassword);
 router.get("/auth", authLimiter, userController.getAuth);
 router.post("/logout", authLimiter, checkAccess(["ACCOUNT"], { allowBanned: true }), userController.logoutAccount);

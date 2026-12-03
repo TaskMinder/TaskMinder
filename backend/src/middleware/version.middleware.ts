@@ -4,8 +4,8 @@
  * Expects strict semantic versioning: MAJOR.MINOR.PATCH (e.g. 2.2.5)
  */
 import { NextFunction, Request, Response } from "express";
-import { RequestError } from "../@types/requestError.js";
 import logger from "../config/logger.js";
+import { throwError } from "../utils/common.functions.js";
 
 export const MIN_VERSION = "2.4.0";
 export const MAX_VERSION = "2.4.0";
@@ -53,43 +53,27 @@ export default function apiVersionMiddleware(req: Request, res: Response, next: 
     : rawClientVersion;
 
   if (!clientVersion) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: "Missing X-API-Version header",
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, "Missing X-API-Version header");
   }
 
   if (!SEMVER_REGEX.test(clientVersion)) {
-    const err: RequestError = {
-      name: "Bad Request",
-      status: 400,
-      message: `Invalid X-API-Version: "${clientVersion}". Expected semver e.g. 1.2.3`,
-      expected: true
-    };
-    throw err;
+    throwError("Bad Request", 400, `Invalid X-API-Version: "${clientVersion}". Expected semver e.g. 1.2.3`);
   }
 
   if (compareSemver(clientVersion, MIN_VERSION) < 0) {
-    const err: RequestError = {
-      name: "Upgrade Required",
-      status: 426,
-      message: `Client version ${clientVersion} is below the minimum supported version ${MIN_VERSION}, Accepted Range: ${ACCEPTED_RANGE}`,
-      expected: true
-    };
-    throw err;
+    throwError(
+      "Upgrade Required",
+      426,
+      `Client version ${clientVersion} is below the minimum supported version ${MIN_VERSION}, Accepted Range: ${ACCEPTED_RANGE}`
+    );
   }
 
   if (compareSemver(clientVersion, MAX_VERSION) > 0) {
-    const err: RequestError = {
-      name: "Upgrade Required",
-      status: 426,
-      message: `Client version ${clientVersion} exceeds the maximum supported version ${MAX_VERSION}, Accepted Range: ${ACCEPTED_RANGE}`,
-      expected: true
-    };
-    throw err;
+    throwError(
+      "Upgrade Required",
+      426,
+      `Client version ${clientVersion} exceeds the maximum supported version ${MAX_VERSION}, Accepted Range: ${ACCEPTED_RANGE}`
+    );
   }
 
   req.apiVersion = clientVersion;

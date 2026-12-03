@@ -13,8 +13,11 @@ All changes are grouped by type and the latest version appears first.
 ### Added
 * feat(report): let class members (also anonymous) report shared homework, events, uploads, accounts and their class (e.g. class name or timetable) with a category, description (only required for the class) and optional contact email
 * feat(moderation): add password-protected moderation panel
+* feat(moderation): refuse texts with blocked words (usernames, class, team, subject and event type names, timetable, shared homework and events, uploads and upload requests)
 * feat(homework/events/uploads): track the author and last editor of shared and personal items
-* docs(legal): add reports, moderation and appeal section to the terms and reports/moderation and Brevo sections to the privacy policy
+* feat(homework/events/uploads): return usernames of author and last editor (`authorName`, `lastEditorName`) while they are members of the class
+* docs(legal): add DSA contact points and a report address for people outside of a class to the legal notice and terms
+* docs(legal): add word filter, reports, moderation and appeal section to the terms and reports/moderation and Brevo sections to the privacy policy
 
 ### Fixed
 * fix(upload): editing an upload with new files no longer fails with "Invalid upload id"
@@ -29,6 +32,9 @@ All changes are grouped by type and the latest version appears first.
 * chore(upload): show readable reasons for failed uploads (unsupported type, potential threat, invalid text encoding, timeout, queue failure)
 * chore(docs): document author id omission, rate limits, report tables and mail processing in cache architecture and data processing docs
 * chore(subject): rename teacher salutation values from m/w/d to m/f/d
+* chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
+* refactor(backend): name the special team and subject ids (`ALL_TEAMS`, `OTHER_SUBJECT`, `BREAK_SUBJECT`) in one file instead of `-1`
+* refactor(backend): throw request errors with `throwError` everywhere
 * chore(settings): sort class members alphabetically
 * chore(packages): bump packages (npm, vendor, docker)
 

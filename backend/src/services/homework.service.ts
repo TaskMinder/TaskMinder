@@ -1,9 +1,11 @@
 import { redisClient, CACHE_KEY_PREFIXES, generateCacheKey } from "../config/redis.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { prisma } from "../config/prisma.js";
+import { PERSONAL_TEAM_ID } from "../config/constants.js";
 import { isValidTeamId, isValidSubjectId, dateChecker } from "../utils/validate.functions.js";
-import { BigIntreplacer } from "../utils/common.functions.js";
+import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { updateCacheData, invalidateCache } from "../config/redis.js";
+import { AUTHOR_NAME, withAuthorNames } from "../utils/author.names.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
 import { RequestError } from "../@types/requestError.js";
@@ -19,9 +21,6 @@ import {
   pinHomeworkTypeBody
 } from "../schemas/homework.schema.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
-
-// personal (account-scoped) homework is not team-scoped; store this sentinel as teamId
-const PERSONAL_TEAM_ID = -1;
 
 // canonical ordering used for both DB queries and the in-memory merge of the
 // shared and personal cache partitions; compareHomework() must mirror this
@@ -72,7 +71,12 @@ async function fetchHomeworkPartition(
     }
   }
 
-  const data = await prisma.homework.findMany({ where, orderBy: HOMEWORK_ORDER_BY });
+  const rows = await prisma.homework.findMany({
+    where,
+    orderBy: HOMEWORK_ORDER_BY,
+    include: { Author: AUTHOR_NAME, LastEditor: AUTHOR_NAME }
+  });
+  const data = rows.map(withAuthorNames);
   await updateCacheData(data, cacheKey);
   return JSON.parse(JSON.stringify(data, BigIntreplacer));
 }
@@ -87,13 +91,7 @@ async function resolveHomeworkScope(
 ): Promise<{ accountId: number | null; storedTeamId: number }> {
   if (isPersonal) {
     if (!session.account) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "An account is required to create or modify personal homework",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "An account is required to create or modify personal homework");
     }
     // ensure the account actually belongs to this class (also repairs stale session state)
     await assertPermissionLevel(session, ROLES.MEMBER);
@@ -114,13 +112,7 @@ async function authorizeHomeworkMutation(
   if (ownerAccountId !== null) {
     // 404 (not 403) so the existence of another user's personal item is not revealed
     if (!session.account || session.account.accountId !== ownerAccountId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
     return;
   }
@@ -168,23 +160,11 @@ const homeworkService = {
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`addHomework failed with unexpected database error: ${err}`);
@@ -210,27 +190,15 @@ const homeworkService = {
     });
 
     if (!homework) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
 
     // a personal homework can only be checked off by its owner (404 to avoid leaking it)
     if (homework.accountId !== null && homework.accountId !== accountId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
 
-    // shared items keep the team-membership check (personal items use the -1 sentinel)
+    // shared items keep the team-membership check (personal items use PERSONAL_TEAM_ID)
     if (homework.accountId === null) {
       await isValidTeamId(homework.teamId, session);
     }
@@ -271,13 +239,7 @@ const homeworkService = {
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
 
     // owner may delete personal; editor may delete shared
@@ -313,13 +275,7 @@ const homeworkService = {
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
 
     // authorize against the CURRENT state (who may touch this row)
@@ -347,36 +303,18 @@ const homeworkService = {
 
       // if affected rows is 0 -> throw error
       if (updated.count === 0) {
-        const err: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Homework not found for update",
-          expected: true
-        };
-        throw err;
+        throwError("Not Found", 404, "Homework not found for update");
       }
     }
     catch (err) {
       if ((err as RequestError)?.expected) throw err;
 
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`editHomework failed with unexpected database error: ${err}`);
@@ -432,13 +370,7 @@ const homeworkService = {
     });
 
     if (!existingHomework) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Homework not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Homework not found");
     }
 
     // owner may pin personal items; editor may pin shared items
@@ -459,13 +391,7 @@ const homeworkService = {
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-        const err: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Homework not found",
-          expected: true
-        };
-        throw err;
+        throwError("Not Found", 404, "Homework not found");
       }
       throw err;
     }

@@ -3,6 +3,7 @@ import { redisClient, cacheExpiration, CACHE_KEY_PREFIXES, generateCacheKey } fr
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import * as sass from "sass";
 import { prisma } from "../config/prisma.js";
+import { PERSONAL_TEAM_ID } from "../config/constants.js";
 import {
   isValidColor,
   isValidTeamId,
@@ -10,8 +11,9 @@ import {
   isValidEventTypeId,
   dateChecker
 } from "../utils/validate.functions.js";
-import { BigIntreplacer } from "../utils/common.functions.js";
+import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
+import { AUTHOR_NAME, withAuthorNames } from "../utils/author.names.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
 import { RequestError } from "../@types/requestError.js";
@@ -27,9 +29,6 @@ import {
 import { Prisma } from "../prisma/generated/prisma/client.js";
 
 const inFlightStyleBuild = new Map<number, Promise<string>>();
-
-// personal (account-scoped) events are not team-scoped; store this sentinel as teamId
-const PERSONAL_TEAM_ID = -1;
 
 // canonical ordering used for both DB queries and the in-memory merge of the
 // shared and personal cache partitions; compareEvent() must mirror this
@@ -88,7 +87,12 @@ async function fetchEventPartition(
     }
   }
 
-  const data = await prisma.event.findMany({ where, orderBy: EVENT_ORDER_BY });
+  const rows = await prisma.event.findMany({
+    where,
+    orderBy: EVENT_ORDER_BY,
+    include: { Author: AUTHOR_NAME, LastEditor: AUTHOR_NAME }
+  });
+  const data = rows.map(withAuthorNames);
   try {
     await updateCacheData(data, cacheKey);
   }
@@ -109,13 +113,7 @@ async function resolveEventScope(
 ): Promise<{ accountId: number | null; storedTeamId: number }> {
   if (isPersonal) {
     if (!session.account) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "An account is required to create or modify personal events",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "An account is required to create or modify personal events");
     }
     // ensure the account actually belongs to this class (also repairs stale session state)
     await assertPermissionLevel(session, ROLES.MEMBER);
@@ -136,13 +134,7 @@ async function authorizeEventMutation(
   if (ownerAccountId !== null) {
     // 404 (not 403) so the existence of another user's personal item is not revealed
     if (!session.account || session.account.accountId !== ownerAccountId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
     return;
   }
@@ -198,13 +190,7 @@ export const eventService = {
     });
 
     if (!existingEvent) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
 
     // owner may pin personal items; editor may pin shared items
@@ -225,13 +211,7 @@ export const eventService = {
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-        const reqErr: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Event not found",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Not Found", 404, "Event not found");
       }
       throw err;
     }
@@ -277,23 +257,11 @@ export const eventService = {
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`addEvent failed with unexpected database error: ${err}`);
@@ -330,13 +298,7 @@ export const eventService = {
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
 
     // authorize against the CURRENT state (who may touch this row)
@@ -365,36 +327,18 @@ export const eventService = {
       });
       // if affected rows is 0 -> throw error
       if (updated.count === 0) {
-        const err: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Event not found for update",
-          expected: true
-        };
-        throw err;
+        throwError("Not Found", 404, "Event not found for update");
       }
     }
     catch (err) {
       if ((err as RequestError)?.expected) throw err;
 
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`editEvent failed with unexpected database error: ${err}`);
@@ -420,13 +364,7 @@ export const eventService = {
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
 
     // owner may delete personal; editor may delete shared
@@ -507,13 +445,7 @@ export const eventService = {
       for (const eventType of eventTypes) {
         isValidColor(eventType.color);
         if (eventType.name.trim() === "") {
-          const err: RequestError = {
-            name: "Bad Request",
-            status: 400,
-            message: "Invalid data format",
-            expected: true
-          };
-          throw err;
+          throwError("Bad Request", 400, "Invalid data format");
         }
 
         if (eventType.eventTypeId === "") {
@@ -536,13 +468,7 @@ export const eventService = {
           });
 
           if (updated.count === 0) {
-            const err: RequestError = {
-              name: "Not Found",
-              status: 404,
-              message: "Event type not found for update",
-              expected: true
-            };
-            throw err;
+            throwError("Not Found", 404, "Event type not found for update");
           }
         }
       }
