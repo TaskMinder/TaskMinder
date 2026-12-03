@@ -1,8 +1,8 @@
 import { RequestError } from "../@types/requestError.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { Session, SessionData } from "express-session";
-import { prisma } from "../config/prisma.js";
-import { BigIntreplacer, generateRandomBase62String } from "../utils/validate.functions.js";
+import { Db, prisma } from "../config/prisma.js";
+import { BigIntreplacer, generateRandomBase62String, throwError } from "../utils/common.functions.js";
 import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import logger from "../config/logger.js";
 import { redisClient } from "../config/redis.js";
@@ -31,6 +31,74 @@ import {
   upgradeTestClassTypeParams
 } from "../schemas/class.schema.js";
 import socketIO, { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
+import { assertSessionAccountNotBanned } from "../middleware/access.middleware.js";
+
+// session-free internals, shared by the class settings endpoints and moderation
+
+// class data of a member besides its membership: joined teams, homework checks, uploader of its uploads
+export async function removeMemberData(db: Db, accountId: number, classId: number): Promise<void> {
+  await db.joinedTeams.deleteMany({ where: { accountId, Team: { is: { classId } } } });
+  await db.homeworkCheck.deleteMany({ where: { accountId, Homework: { is: { classId } } } });
+  await db.upload.updateMany({ where: { accountId, classId }, data: { accountId: null } });
+}
+
+export async function removeLoggedOutSessions(classId: number): Promise<void> {
+  // Scan all sess: keys and delete those matching classId with no account (unregistered users)
+  let deletedCount = 0;
+  const keys = await redisStore.getClassSessionKeys(classId);
+  for (const key of keys) {
+    // Redis client typing uses deeply nested generics that cause assignment failures.
+    // Runtime calls are safe — casting to any is intentional.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const raw = await (redisClient as any).get(key);
+    if (!raw) {
+      await redisStore.removeClassSessionKey(classId, key);
+      continue;
+    }
+    const sess = JSON.parse(raw) as SessionData;
+    if (!sess.account) {
+      await redisStore.destroyBySessionKey(key);
+      deletedCount++;
+    }
+  }
+  logger.info(`Successfully deleted ${deletedCount} unregistered user sessions for class ${classId}.`);
+}
+
+// moderation passes its transaction as `db`; caller announces the code after commit
+export async function rotateClassCode(classId: number, db: Db = prisma): Promise<string> {
+  //generate new class code, look if already used -> if not, return value
+  // Try until a unique code is found
+  const MAX_ATTEMPTS = 10;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const code = generateRandomBase62String();
+    const encryptedCode = encryptionManager.encrypt(code);
+    const classCodeHash = encryptionManager.hash(code);
+    const exists = await db.class.findUnique({
+      where: {
+        classCodeHash: classCodeHash
+      }
+    });
+    if (!exists) {
+      await db.class.update({
+        where: {
+          classId
+        },
+        data: {
+          classCode: encryptedCode,
+          classCodeHash: classCodeHash
+        }
+      });
+      return code;
+    }
+  }
+  // If unique code wasn't found after 10 tries, fail gracefully
+  throwError("Server Error", 500, "Could not generate unique class code", false);
+}
+
+export function announceClassCodeChange(classId: number): void {
+  emitSocketToClass(classId, SOCKET_EVENTS.CLASS_INFO);
+  logger.info(`class code was changed for class: ${classId}`);
+}
 
 const classService = {
   /*
@@ -228,6 +296,7 @@ const classService = {
       };
       throw err;
     }
+    await assertSessionAccountNotBanned(session);
     // try to find class by hash
     const classCodeHash = encryptionManager.hash(classCode);
     const targetClass = await prisma.class.findUnique({
@@ -379,35 +448,7 @@ const classService = {
         // delete cache of upload metadata as author may not be in class anymore
         await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
         // delete joinedTeams, homeworkCheck and set relevant upload author to null
-        await tx.joinedTeams.deleteMany({
-          where: {
-            accountId: session.account!.accountId,
-            Team: {
-              is: {
-                classId
-              }
-            }
-          }
-        });
-        await tx.homeworkCheck.deleteMany({
-          where: {
-            accountId: session.account!.accountId,
-            Homework: {
-              is: {
-                classId
-              }
-            }
-          }
-        });
-        await tx.upload.updateMany({
-          where: {
-            accountId: session.account!.accountId,
-            classId
-          },
-          data: {
-            accountId: null
-          }
-        });
+        await removeMemberData(tx, session.account!.accountId, classId);
         logger.info(`User ${session.account} left class: ${classId}`);
         emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS);
       });
@@ -638,35 +679,7 @@ const classService = {
         }
         // delete cache of upload metadata to avoid null authors
         await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
-        await tx.joinedTeams.deleteMany({
-          where: {
-            accountId: classMember.accountId,
-            Team: {
-              is: {
-                classId
-              }
-            }
-          }
-        });
-        await tx.homeworkCheck.deleteMany({
-          where: {
-            accountId: classMember.accountId,
-            Homework: {
-              is: {
-                classId
-              }
-            }
-          }
-        });
-        await tx.upload.updateMany({
-          where: {
-            accountId: classMember.accountId,
-            classId
-          },
-          data: {
-            accountId: null
-          }
-        });
+        await removeMemberData(tx, classMember.accountId, classId);
       }
       // Check if there is at least one admin left
       const adminExists = await tx.joinedClass.findFirst({
@@ -705,11 +718,6 @@ const classService = {
 
       // Clear class auth cache
       await redisClient.del(`auth_class:${classId}`);
-
-      // Clear auth_user caches for kicked accounts
-      for (const accountId of kickedAccountIds) {
-        await redisClient.del(`auth_user:${accountId}`);
-      }
     }
     catch (err) {
       logger.error(`Error destroying kicked member sessions for class ${classId}: ${err}`);
@@ -778,25 +786,7 @@ const classService = {
       throw err;
     }
     try {
-      // Scan all sess: keys and delete those matching classId with no account (unregistered users)
-      let deletedCount = 0;
-      const keys = await redisStore.getClassSessionKeys(classId);
-      for (const key of keys) {
-        // Redis client typing uses deeply nested generics that cause assignment failures.
-        // Runtime calls are safe — casting to any is intentional.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const raw = await (redisClient as any).get(key);
-        if (!raw) {
-          await redisStore.removeClassSessionKey(classId, key);
-          continue;
-        }
-        const sess = JSON.parse(raw) as SessionData;
-        if (!sess.account) {
-          await redisStore.destroyBySessionKey(key);
-          deletedCount++;
-        }
-      }
-      logger.info(`Successfully deleted ${deletedCount} unregistered user sessions for class ${classId}.`);
+      await removeLoggedOutSessions(classId);
     }
     catch {
       const err: RequestError = {
@@ -866,42 +856,9 @@ const classService = {
       };
       throw err;
     }
-    //generate new class code, look if already used -> if not, return value
-    // Try until a unique code is found
-    let code: string;
-    const MAX_ATTEMPTS = 10;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      code = generateRandomBase62String();
-      const encryptedCode = encryptionManager.encrypt(code);
-      const classCodeHash = encryptionManager.hash(code);
-      const exists = await prisma.class.findUnique({
-        where: {
-          classCodeHash: classCodeHash
-        }
-      });
-      if (!exists) {
-        await prisma.class.update({
-          where: {
-            classId
-          },
-          data: {
-            classCode: encryptedCode,
-            classCodeHash: classCodeHash
-          }
-        });
-        emitSocketToClass(classId, SOCKET_EVENTS.CLASS_INFO);
-        logger.info(`class code was changed for class: ${classId}`);
-        return code;
-      }
-    }
-    // If unique code wasn't found after 10 tries, fail gracefully
-    const err: RequestError = {
-      name: "Server Error",
-      status: 500,
-      message: "Could not generate unique class code",
-      expected: false
-    };
-    throw err;
+    const code = await rotateClassCode(classId);
+    announceClassCodeChange(classId);
+    return code;
   },
   /*
   upgradeTestClass(

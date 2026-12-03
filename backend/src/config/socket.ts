@@ -34,6 +34,15 @@ export const emitSocketToClass = (classId: number, socketEvent: socketEvent): vo
   io.to(`class:${classId}`).emit(socketEvent);
 };
 
+function accountRoom(accountId: number): string {
+  return `account:${accountId}`;
+}
+
+// on ban; reconnecting is refused while banned
+export const disconnectAccountSockets = (accountId: number): void => {
+  getIO().in(accountRoom(accountId)).disconnectSockets(true);
+};
+
 // Initialize the Socket.IO instance
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const initialize = (server: http.Server, sessionMiddleware: any): socketIo.Server => {
@@ -53,12 +62,28 @@ export const initialize = (server: http.Server, sessionMiddleware: any): socketI
     // Access session and join class room if classId exists
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const session = (socket.request as any).session;
+    if (session.account) {
+      // joined before the ban check, so a ban committed during the check still disconnects this socket
+      socket.join(accountRoom(session.account.accountId));
+      const account = await prisma.account.findUnique({
+        where: { accountId: session.account.accountId },
+        select: { bannedAt: true }
+      });
+      if (account && account.bannedAt !== null) {
+        socket.disconnect(true);
+        return;
+      }
+    }
     if (session.classId) {
       const classExists = await prisma.class.findUnique({
         where: { classId: parseInt(session.classId, 10) },
         select: { classId: true }
       });
 
+      // socket may be gone after the awaits (ban, client left)
+      if (socket.disconnected) {
+        return;
+      }
       if (classExists) {
         socket.join(`class:${session.classId}`);
         logger.info(`user ${socket.id} joined class room: ${session.classId}`, { isSocket: true });

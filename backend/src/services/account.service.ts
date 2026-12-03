@@ -2,7 +2,7 @@ import bcrypt from "bcrypt";
 import { prisma } from "../config/prisma.js";
 import { Session, SessionData } from "express-session";
 import { RequestError } from "../@types/requestError.js";
-import { CACHE_KEY_PREFIXES, redisClient } from "../config/redis.js";
+import { CACHE_KEY_PREFIXES } from "../config/redis.js";
 import {
   changePasswordTypeBody,
   changeUsernameTypeBody,
@@ -12,10 +12,12 @@ import {
   registerAccountTypeBody
 } from "../schemas/account.schema.js";
 import { invalidateCache } from "../config/redis.js";
+import { banStatement } from "../utils/moderation.statements.js";
 
 const SALTROUNDS = 10;
 
 export default {
+  // eslint-disable-next-line complexity
   async getAuth(session: Session & Partial<SessionData>) {
     type AuthResponse = {
       loggedIn: boolean;
@@ -26,6 +28,7 @@ export default {
         username: string;
       };
       permissionLevel?: number;
+      ban?: { bannedAt: number; statement: string };
     };
 
     if (!session) {
@@ -42,7 +45,7 @@ export default {
     if (session.account) {
       const accountInDb = await prisma.account.findFirst({
         where: { accountId: session.account.accountId, deletedAt: null },
-        select: { accountId: true, username: true }
+        select: { accountId: true, username: true, bannedAt: true, banGround: true, banReason: true }
       });
 
       if (accountInDb) {
@@ -50,6 +53,13 @@ export default {
         accountIdInDatabase = accountInDb.accountId;
         res.account = { username: accountInDb.username, accountId: accountIdInDatabase };
         session.account = { accountId: accountInDb.accountId, username: accountInDb.username };
+        // banned account stays logged in without class: can log out, delete itself and read the statement
+        if (accountInDb.bannedAt !== null) {
+          delete session.classId;
+          const bannedAt = Number(accountInDb.bannedAt);
+          res.ban = { bannedAt, statement: banStatement({ ...accountInDb, bannedAt }) };
+          return res;
+        }
       }
       else {
         delete session.account;
@@ -205,6 +215,11 @@ export default {
     }
     const accountId = account.accountId;
     session.account = { username, accountId };
+    // banned account logs in without class
+    if (account.bannedAt !== null) {
+      delete session.classId;
+      return;
+    }
 
     const joinedClassExists = await prisma.joinedClass.findUnique({
       where: {
@@ -331,7 +346,6 @@ export default {
     if (joinedClassAccount){
       await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, joinedClassAccount.classId.toString());
     }
-    await redisClient.del(`auth_user:${account.accountId}`);
     delete session.account;
   },
 

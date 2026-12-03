@@ -1,8 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
-import { RequestError } from "../@types/requestError.js";
 import { redisClient } from "../config/redis.js";
+import { banStatement } from "../utils/moderation.statements.js";
+import { throwError } from "../utils/common.functions.js";
+import type { DecisionGround } from "../prisma/generated/prisma/enums.js";
 
 export const ROLES = {
   MEMBER: 0,
@@ -11,13 +13,14 @@ export const ROLES = {
   ADMIN: 3
 } as const;
 
-type AccessRequirement = "ACCOUNT" | "CLASS" | keyof typeof ROLES;
+type AccessRequirement = "ACCOUNT" | "CLASS" | "MODERATOR" | keyof typeof ROLES;
+type BanFields = { bannedAt: bigint | null; banGround: DecisionGround | null; banReason: string | null };
 
-export default function checkAccess(requirements: AccessRequirement[]) {
+export default function checkAccess(requirements: AccessRequirement[], { allowBanned = false } = {}) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (requirements.includes("ACCOUNT")) {
-        await checkAccountAccess(req);
+        await checkAccountAccess(req, allowBanned);
       }
 
       if (requirements.includes("CLASS")) {
@@ -25,6 +28,10 @@ export default function checkAccess(requirements: AccessRequirement[]) {
         if (res.headersSent) {
           return;
         }
+      }
+
+      if (requirements.includes("MODERATOR")) {
+        checkModeratorAccess(req);
       }
 
       const roleLevels = requirements.filter(
@@ -43,38 +50,39 @@ export default function checkAccess(requirements: AccessRequirement[]) {
   };
 }
 
-async function checkAccountAccess(req: Request): Promise<void> {
+async function checkAccountAccess(req: Request, allowBanned: boolean): Promise<void> {
   if (!req.session.account) {
     throwError("Unauthorized", 401, "User not logged in");
   }
 
-  const authUserRedis = await redisClient.get(`auth_user:${req.session.account.accountId}`);
+  // not cached: deletion and bans apply at once
+  const account = await prisma.account.findUnique({
+    where: { accountId: req.session.account.accountId },
+    select: { deletedAt: true, bannedAt: true, banGround: true, banReason: true }
+  });
 
-  if (!authUserRedis) {
-    const account = await prisma.account.findUnique({
-      where: { accountId: req.session.account.accountId }
-    });
+  // account was deleted, invalid session
+  if (!account || account.deletedAt !== null) {
+    delete req.session.account;
+    throwError(
+      "Unauthorized",
+      401,
+      "Account not found. You have been logged out"
+    );
+  }
+  // logout and account deletion stay open to banned account
+  if (allowBanned && account.bannedAt !== null) {
+    delete req.session.classId;
+    return;
+  }
+  assertNotBanned(account, req.session);
+}
 
-    if (!account) {
-      delete req.session.account;
-      throwError(
-        "Unauthorized",
-        401,
-        "Account not found. You have been logged out"
-      );
-    }
-    // account was deleted, invalid session
-    if (account.deletedAt !== null) {
-      delete req.session.account;
-      throwError(
-        "Unauthorized",
-        401,
-        "Account not found. You have been logged out"
-      );
-    }
-    await redisClient.set(`auth_user:${req.session.account.accountId}`, "true", {
-      expiration: {type: "EX", value: 15 * 60} // 15min
-    });
+// the panel shows its login form on 401
+function checkModeratorAccess(req: Request): void {
+  if (!req.session.moderatorUntil || req.session.moderatorUntil < Date.now()) {
+    delete req.session.moderatorUntil;
+    throwError("Unauthorized", 401, "Nicht angemeldet oder Anmeldung abgelaufen");
   }
 }
 
@@ -142,6 +150,8 @@ export async function assertPermissionLevel(
     });
 
     if (!joined) {
+      // a ban removes the account from its class: 403 with statement of reasons, login stays
+      await assertSessionAccountNotBanned(session);
       // session is stale or tampered
       delete session.account;
       delete session.classId;
@@ -179,7 +189,29 @@ export async function assertPermissionLevel(
   }
 }
 
-function throwError(name: string, status: number, message: string): never {
-  const err: RequestError = { name, status, message, expected: true };
-  throw err;
+// banned account keeps login but no class, so it cannot stay on as anonymous member after logout
+export function assertNotBanned(account: BanFields, session: Session & Partial<SessionData>): void {
+  if (account.bannedAt === null) {
+    return;
+  }
+  delete session.classId;
+  throwError(
+    "Forbidden",
+    403,
+    banStatement({ bannedAt: Number(account.bannedAt), banGround: account.banGround, banReason: account.banReason })
+  );
+}
+
+// for /join and accounts without class
+export async function assertSessionAccountNotBanned(session: Session & Partial<SessionData>): Promise<void> {
+  if (!session.account) {
+    return;
+  }
+  const account = await prisma.account.findUnique({
+    where: { accountId: session.account.accountId },
+    select: { bannedAt: true, banGround: true, banReason: true }
+  });
+  if (account) {
+    assertNotBanned(account, session);
+  }
 }

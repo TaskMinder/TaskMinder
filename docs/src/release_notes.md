@@ -4,7 +4,17 @@ All changes are grouped by type and the latest version appears first.
 
 ---
 
-## \[v2.3.3] - 2026-12-??
+## \[v2.4.0] - 2026-12-??
+
+### Breaking Changes
+* chore(deploy): require new docker secrets `brevo_api_key.txt` and `moderation_password.txt` (`BREVO_API_KEY`, `MODERATION_PASSWORD`)
+* chore(deploy): serve moderation panel at root of its own host `moderation.<domain>` in production
+
+### Added
+* feat(report): let class members (also anonymous) report shared homework, events, uploads, accounts and their class (e.g. class name or timetable) with a category, description (only required for the class) and optional contact email
+* feat(moderation): add password-protected moderation panel
+* feat(homework/events/uploads): track the author and last editor of shared and personal items
+* docs(legal): add reports, moderation and appeal section to the terms and reports/moderation and Brevo sections to the privacy policy
 
 ### Fixed
 * fix(upload): editing an upload with new files no longer fails with "Invalid upload id"
@@ -17,6 +27,7 @@ All changes are grouped by type and the latest version appears first.
 
 ### Changed
 * chore(upload): show readable reasons for failed uploads (unsupported type, potential threat, invalid text encoding, timeout, queue failure)
+* chore(docs): document author id omission, rate limits, report tables and mail processing in cache architecture and data processing docs
 * chore(subject): rename teacher salutation values from m/w/d to m/f/d
 * chore(settings): sort class members alphabetically
 * chore(packages): bump packages (npm, vendor, docker)

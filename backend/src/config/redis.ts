@@ -2,7 +2,7 @@ import { createClient } from "redis";
 import logger from "../config/logger.js";
 import { RedisStore } from "./redis.session.js";
 import { envConfig } from "./env.js";
-import { BigIntreplacer } from "../utils/validate.functions.js";
+import { BigIntreplacer } from "../utils/common.functions.js";
 
 export const CACHE_KEY_PREFIXES = {
   HOMEWORK: "homework_data",

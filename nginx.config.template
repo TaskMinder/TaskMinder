@@ -5,6 +5,7 @@
 #   ${LANDING_HOST}     Project page  -> landing container    127.0.0.1:3002
 #   ${WWW_HOST}         Redirect to the canonical project page
 #   ${APP_HOST}         Application   -> app container        127.0.0.1:3000
+#   ${MODERATION_HOST}  Moderation    -> app container        127.0.0.1:3000
 #   ${MONITORING_HOST}  Monitoring    -> grafana container    127.0.0.1:3001
 #
 # HOW TO USE THIS TEMPLATE (more information: https://docs.taskminder.de):
@@ -33,7 +34,7 @@
 #-----------------------------------------------------------------------
 server {
     listen 80;
-    server_name ${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MONITORING_HOST};
+    server_name ${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MODERATION_HOST} ${MONITORING_HOST};
 
     location /.well-known/acme-challenge/ {
         root /var/www/html;
@@ -133,6 +134,12 @@ server {
         return 302 https://${LANDING_HOST}/;
     }
 
+    # The moderation panel only runs on its own host (Block 5). Case-insensitive
+    # like the backend's routes.
+    location ~* ^/moderation(/|$) {
+        return 404;
+    }
+
     # Let the backend's /join route choose /join or /main from the session.
     location = / {
         return 302 /join;
@@ -214,7 +221,46 @@ server {
     }
 }
 
-# Block 5: Monitoring dashboard
+# Block 5: Moderation panel
+#-----------------------------------------------------------------------
+# Served by the app container, but on its own origin: a script running on
+# ${APP_HOST} cannot use the panel session of a moderator logged in with the
+# same browser. The backend refuses the panel on every other host and
+# everything but the panel on this one, which it recognizes by its first
+# label: ${MODERATION_HOST} must start with "moderation.".
+server {
+    listen 443 ssl http2;
+    server_name ${MODERATION_HOST};
+
+    include ${TLS_INCLUDE};
+
+    server_tokens off;
+
+    error_page 502 503 504 =503 /_down.html;
+
+    location = /_down.html {
+        internal;
+        root /opt/TaskMinder;
+        try_files /maintenance.html =503;
+    }
+
+    # The panel page at /, its API and the static files the page loads
+    location ~* ^/($|moderation/api(/|$)|pages/moderation/|global/|vendor/|assets/fonts/|static/favicon\.ico$) {
+        # unavailable in maintenance mode like the application
+        if (-f /etc/nginx/maintenance.flag) {
+            return 503;
+        }
+
+        proxy_pass http://127.0.0.1:3000;
+        include /etc/nginx/taskminder-proxy.conf;
+    }
+
+    location / {
+        return 404;
+    }
+}
+
+# Block 6: Monitoring dashboard
 #-----------------------------------------------------------------------
 server {
     listen 443 ssl http2;
