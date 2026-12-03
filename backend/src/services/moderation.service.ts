@@ -53,7 +53,8 @@ type ClaimedReport = { reportId: number; reporterContact: string | null };
 type QueuedMail = Parameters<typeof queueMails>[1][number];
 
 const OVERVIEW_RESOLVED_REPORTS = 20;
-const REMOVABLE_TARGET_TYPES: ReportTargetType[] = ["homework", "event", "upload"];
+// class: operator removes text by hand before, decision only resolves report
+const REMOVABLE_TARGET_TYPES: ReportTargetType[] = ["homework", "event", "upload", "class"];
 
 // bannable: author and last editor that are neither deleted nor banned yet
 function allowedActions(report: Report, bannable: number[]): ModerationAction[] {
@@ -104,8 +105,12 @@ async function loadReport(reportId: number, { open = false } = {}): Promise<Repo
   return report;
 }
 
-// open reports one decision resolves: same target in same class
+// open reports one decision resolves: same target in same class;
+// on a class only the report itself, others can be about another text
 function sameTargetFilter(report: Report): Prisma.ReportWhereInput {
+  if (report.targetType === "class") {
+    return { reportId: report.reportId };
+  }
   return { targetType: report.targetType, targetId: report.targetId, classId: report.classId };
 }
 
@@ -123,7 +128,7 @@ async function claimReports(
   });
 }
 
-// null when content is already gone; the delete count is the existence check (a read locks nothing)
+// null when content is already gone (always for a class); the delete count is the existence check (a read locks nothing)
 async function deleteReportedContent(tx: Db, report: Report): Promise<AnnounceRemoval | null> {
   const classId = report.classId!;
   if (report.targetType === "homework") {
@@ -353,7 +358,7 @@ const moderationService = {
       report.targetAccountId === null
         ? 0
         : prisma.report.count({ where: { targetAccountId: report.targetAccountId, reportId: { lt: reportId } } }),
-      isOpen ? prisma.report.count({ where: { ...sameTargetFilter(report), resolvedAt: null, reportId: { not: reportId } } }) : 0,
+      isOpen ? prisma.report.count({ where: { AND: [sameTargetFilter(report), { resolvedAt: null, reportId: { not: reportId } }] } }) : 0,
       // content as it is now; null when gone (or account left class)
       report.classId === null ? null : loadReportTarget(report.targetType, report.targetId, report.classId)
     ]);

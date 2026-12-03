@@ -110,6 +110,14 @@ const ACTIONS: Record<ModerationAction, {
   }
 };
 
+// panel cannot delete texts of class, so "remove" only resolves report
+const REMOVE_CLASS_TEXT = {
+  label: "Text ist schon entfernt",
+  hint: "Löscht nichts. Überschreib den gemeldeten Text vorher selbst in der Datenbank und leere den Cache der Klasse. "
+    + "Melder mit E-Mail-Adresse lesen, dass die Inhalte bereits gelöscht waren.",
+  confirm: "Hast du den gemeldeten Text schon selbst entfernt? Das Panel löscht ihn nicht."
+};
+
 const GROUND_LABELS: Record<Ground, string> = {
   terms: "Nutzungsbedingungen Nr. 3",
   illegal: "Rechtswidrig"
@@ -138,7 +146,8 @@ const TARGET_TYPE_LABELS: Record<string, string> = {
   homework: "Hausaufgabe",
   event: "Ereignis",
   upload: "Datei",
-  account: "Konto"
+  account: "Konto",
+  class: "Klasse"
 };
 
 // only homework, events and uploads have editor besides author
@@ -439,7 +448,9 @@ function renderCurrent(data: ReportDetails): void {
   }
   else {
     status.className = `badge rounded-pill ${changedSinceReport ? "text-bg-warning" : "text-bg-success"}`;
-    status.textContent = changedSinceReport ? "seit der Meldung geändert" : "unverändert";
+    // of a class only its name is compared
+    const compared = report.targetType === "class" ? "Klassenname " : "";
+    status.textContent = compared + (changedSinceReport ? "seit der Meldung geändert" : "unverändert");
   }
   const currentText = byId("report-current");
   currentText.hidden = current === null || !changedSinceReport;
@@ -481,11 +492,24 @@ function renderReport(data: ReportDetails): void {
   }
 }
 
+function decisionScopeText({ report, otherOpenOnTarget }: ReportDetails): string {
+  if (report.targetType === "class") {
+    return "Die Entscheidung gilt nur für diese Meldung. Andere Meldungen zur Klasse können einen anderen Text meinen.";
+  }
+  return otherOpenOnTarget > 0
+    ? `Die Entscheidung gilt auch für ${otherOpenOnTarget} weitere offene Meldung(en) zu diesem Inhalt.`
+    : "Es gibt keine weiteren offenen Meldungen zu diesem Inhalt.";
+}
+
+// texts of an action for the current report
+function actionTexts(action: ModerationAction): (typeof ACTIONS)[ModerationAction] {
+  const removesClassText = action === "remove" && currentReport?.report.targetType === "class";
+  return removesClassText ? { ...ACTIONS.remove, ...REMOVE_CLASS_TEXT } : ACTIONS[action];
+}
+
 function renderDecisionForm(data: ReportDetails): void {
   const { report, author, editor } = data;
-  byId("decision-scope-text").textContent = data.otherOpenOnTarget > 0
-    ? `Die Entscheidung gilt auch für ${data.otherOpenOnTarget} weitere offene Meldung(en) zu diesem Inhalt.`
-    : "Es gibt keine weiteren offenen Meldungen zu diesem Inhalt.";
+  byId("decision-scope-text").textContent = decisionScopeText(data);
 
   byId("decision-actions").replaceChildren(...data.actions.flatMap(action => {
     const input = create("input", "btn-check") as HTMLInputElement;
@@ -495,7 +519,7 @@ function renderDecisionForm(data: ReportDetails): void {
     input.value = action;
     input.checked = action === "dismiss";
     input.addEventListener("change", updateDecisionForm);
-    const label = create("label", "btn btn-outline-secondary fw-bold", ACTIONS[action].label) as HTMLLabelElement;
+    const label = create("label", "btn btn-outline-secondary fw-bold", actionTexts(action).label) as HTMLLabelElement;
     label.htmlFor = input.id;
     return [input, label];
   }));
@@ -523,7 +547,7 @@ function selectedAction(): ModerationAction {
 
 function updateDecisionForm(): void {
   const action = selectedAction();
-  const { hint, reason, rotate, button, label } = ACTIONS[action];
+  const { hint, reason, rotate, button, label } = actionTexts(action);
   byId("decision-action-hint").textContent = hint;
   byId("decision-reason-hint").textContent = reason;
   byId("decision-ground-group").hidden = action === "dismiss";
@@ -581,7 +605,7 @@ async function submitDecision(ev: SubmitEvent): Promise<void> {
     showDecisionError(form.error);
     return;
   }
-  const confirmation = ACTIONS[selectedAction()].confirm;
+  const confirmation = actionTexts(selectedAction()).confirm;
   const rotateNote = rotateChecked() ? " Der Klassencode wird geändert und alle anonymen Mitglieder werden abgemeldet." : "";
   if (confirmation && !window.confirm(confirmation + rotateNote)) return;
 

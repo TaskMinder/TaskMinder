@@ -1,6 +1,6 @@
 -- v2.4.0: moderation panel
 -- CreateEnum
-CREATE TYPE "ReportTargetType" AS ENUM ('homework', 'event', 'upload', 'account');
+CREATE TYPE "ReportTargetType" AS ENUM ('homework', 'event', 'upload', 'account', 'class');
 
 -- CreateEnum
 CREATE TYPE "ReportCategory" AS ENUM ('illegal', 'harassment', 'hate', 'sexual', 'spam', 'privacy', 'other');

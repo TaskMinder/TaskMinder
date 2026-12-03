@@ -11,7 +11,7 @@ All changes are grouped by type and the latest version appears first.
 * chore(deploy): serve moderation panel at root of its own host `moderation.<domain>` in production
 
 ### Added
-* feat(report): let class members (also anonymous) report shared homework, events, uploads and accounts with a category, optional description and optional contact email
+* feat(report): let class members (also anonymous) report shared homework, events, uploads, accounts and their class (e.g. class name or timetable) with a category, description (only required for the class) and optional contact email
 * feat(moderation): add password-protected moderation panel
 * feat(homework/events/uploads): track the author and last editor of shared and personal items
 * docs(legal): add reports, moderation and appeal section to the terms and reports/moderation and Brevo sections to the privacy policy

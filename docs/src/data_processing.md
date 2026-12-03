@@ -277,13 +277,13 @@ This documentation describes all database tables defined in the current Prisma s
 | :------------------------------ | :-------- | :------------------------------------------------------------ | :--------------------------------------------------------------- |
 | Report.reportId                 | Integer   | Unique report identifier                                      | -                                                                |
 | Report.classId                  | Integer?  | Class the report was filed in                                 | -                                                                |
-| Report.targetType / targetId    | Enum / Integer | Reported shared homework, event, upload or account      | -                                                                |
+| Report.targetType / targetId    | Enum / Integer | Reported shared homework, event, upload, account or the reporter's class (any of its texts without own target, e.g. class name or timetable) | -                                                                |
 | Report.targetAccountId          | Integer?  | Original author of the reported content, or the reported account | **Links a user to an accusation**, even if it is dismissed    |
 | Report.editorAccountId          | Integer?  | Last editor of the reported homework, event or upload at report time (the author's id when the author edited last, empty after an anonymous edit) | **Links a user to an accusation**, even if it is dismissed |
-| Report.reporterKey              | String?   | `account:<id>` or HMAC of the session id for anonymous reporters; prevents duplicate reports; cleared once the report is resolved | Reveals who reported whom to the operator while the report is open |
+| Report.reporterKey              | String?   | `account:<id>` or HMAC of the session id for anonymous reporters; prevents duplicate reports; cleared once the report is resolved, never stored for reports on a class | Reveals who reported whom to the operator while the report is open |
 | Report.reporterContact          | String?   | Optional reporter email, encrypted (aes-256-gcm)              | **Personal contact data**                                        |
-| Report.category / description   | Enum / String | Report reason and free-text explanation                   | **Free text may contain personal data about others**             |
-| Report.snapshot                 | JSON      | Copy of the reported content (text, subject/team/event type names, file metadata, uploader name; never file contents) | **Keeps content after it was deleted** |
+| Report.category / description   | Enum / String | Report reason and free-text explanation (required for a class, names the reported text) | **Free text may contain personal data about others**             |
+| Report.snapshot                 | JSON      | Copy of the reported content (text, subject/team/event type names, file metadata, uploader name; of a class only its name; never file contents) | **Keeps content after it was deleted** |
 | Report.action / decisionReason  | Enum / String | Moderation decision and its reasons                       | -                                                                |
 | Report.decisionGround           | Enum?     | `terms` (terms of use no. 3) or `illegal`; empty for dismissed reports | -                                                       |
 | Report.resolvedAt / createdAt   | BigInt    | Report and decision timestamps; `resolvedAt` is empty while the report is open | -                                               |
@@ -381,6 +381,6 @@ To maintain and improve our service quality, we collect certain telemetry data, 
 
 - **Document Version:** 2.7
 - **Stable Version Alignment:** v2.4.0
-- **Last Updated:** November 26th, 2026
+- **Last Updated:** December 3rd, 2026
 - **Next Scheduled Review:** Quarterly – December 31st, 2026
 - **Technical Contact:** [info@taskminder.de](mailto:info@taskminder.de)

@@ -319,6 +319,7 @@ enum ReportTargetType {
   event
   upload
   account
+  class
 }
 
 enum ReportCategory {
@@ -354,7 +355,7 @@ model Report {
   targetAccountId   Int?
   // last editor at report time; null after anonymous edit
   editorAccountId   Int?
-  // "account:<id>" or "session:<hash of the session id>", used for dedupe; null once resolved
+  // "account:<id>" or "session:<hash of the session id>", used for dedupe; null once resolved and for classes
   // FIXME: report_open_reporter_target_key partial unique index (reporterKey, targetType, targetId) for
   // open reports; manual migration in: add_moderation 20261124 (like account_username_unique_active_key)
   reporterKey       String?

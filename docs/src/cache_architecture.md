@@ -121,6 +121,8 @@ The moderation panel (in production the root of its own host `moderation.<domain
 
 Reports and decisions need no lock. A partial unique index on open reports (`reporterKey`, `targetType`, `targetId`) refuses a second open report by the same reporter, which is then treated as reported. A decision resolves its reports with a conditional update (`resolvedAt` still empty) as first step of its transaction, so a parallel decision on one of them waits for that row, finds it resolved and gets `410 Gone`.
 
+Reports on a class have no `reporterKey`, so one reporter can report several of its texts, and a decision resolves only the one report. The panel cannot delete texts of a class: the operator overwrites the text in the database and deletes its cache key (e.g. `cache:subject_data:<classId>`) before choosing `remove`.
+
 **Rate limits**: fixed window, `INCR` and `EXPIRE <window> NX` in one `MULTI`, so a crash cannot leave a counter without expiry. Over-limit requests still count. Emails are hashed in keys.
 
 | Key                         | Limit    | When exceeded                                                               |

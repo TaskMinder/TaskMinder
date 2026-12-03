@@ -166,6 +166,19 @@ async function loadAccount(accountId: number, classId: number): Promise<ReportTa
   return { targetAccountId: accountId, editorAccountId: null, personal: false, content: { username: member.Account.username } };
 }
 
+// members can only report their own class; only name is kept, description says which text is meant
+async function loadClass(targetId: number, classId: number): Promise<ReportTarget | null> {
+  if (targetId !== classId) {
+    return null;
+  }
+  const reportedClass = await prisma.class.findUnique({ where: { classId }, select: { className: true } });
+  if (!reportedClass) {
+    return null;
+  }
+  // authors of class texts are not tracked
+  return { targetAccountId: null, editorAccountId: null, personal: false, content: { className: reportedClass.className } };
+}
+
 // for the snapshot and the panel's current view
 export async function loadReportTarget(targetType: ReportTargetType, targetId: number, classId: number): Promise<ReportTarget | null> {
   switch (targetType) {
@@ -177,6 +190,8 @@ export async function loadReportTarget(targetType: ReportTargetType, targetId: n
     return await loadUpload(targetId, classId);
   case "account":
     return await loadAccount(targetId, classId);
+  case "class":
+    return await loadClass(targetId, classId);
   default:
     return null;
   }
@@ -234,7 +249,8 @@ async function fileReport(
           targetId,
           targetAccountId: target.targetAccountId,
           editorAccountId: target.editorAccountId,
-          reporterKey: reporterKeyOf(session),
+          // no dedupe for classes: each report can be about another text
+          reporterKey: targetType === "class" ? null : reporterKeyOf(session),
           reporterContact,
           category,
           description: description || null,
