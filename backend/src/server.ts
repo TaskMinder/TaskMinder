@@ -49,6 +49,7 @@ import classes from "./routes/class.route.js";
 import uploads from "./routes/upload.route.js";
 import statistics from "./routes/statistics.route.js";
 import reports from "./routes/report.route.js";
+import feedback from "./routes/feedback.route.js";
 import moderation from "./routes/moderation.route.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -188,6 +189,7 @@ app.use("/api/lessons", lessons);
 app.use("/api/classes", classes);
 app.use("/api/uploads", uploads);
 app.use("/api/reports", reports);
+app.use("/api/feedback", feedback);
 
 //
 // Protected routes: Redirect to /join if not logged in

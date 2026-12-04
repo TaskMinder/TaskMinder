@@ -1,7 +1,7 @@
 import { envConfig } from "./env.js";
 import logger from "./logger.js";
 
-// operator inbox and sender for moderation mails, also address for appeals
+// operator inbox (moderation, feedback) and sender of all mails, also address for appeals
 export const SUPPORT_EMAIL = "support@taskminder.de";
 // base of links in mails and moderation statements
 export const APP_URL = envConfig.nodeEnv === "DEVELOPMENT" ? "http://localhost:3000" : "https://app.taskminder.de";

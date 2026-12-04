@@ -6,7 +6,7 @@ import { createReportSchema } from "../schemas/report.schema.js";
 import { validate } from "../middleware/validation.middleware.js";
 
 // per reporter, as a whole school can share one IP; IP limit against new anonymous sessions
-const reporterKey = (req: Request): string => req.session.account ? `account:${req.session.account.accountId}` : `session:${req.sessionID}`;
+export const reporterKey = (req: Request): string => req.session.account ? `account:${req.session.account.accountId}` : `session:${req.sessionID}`;
 const reportIpLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60 });
 const createReportLimiter = rateLimit({ windowMs: 60 * 1000, limit: 5, keyGenerator: reporterKey });
 // daily cap, so one reporter cannot use up the daily mail quota with many contact addresses

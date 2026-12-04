@@ -77,12 +77,13 @@ Accounts are not cached: every request reads the account by primary key, so dele
 
 ---
 
-## 5. Reports
+## 5. Reports and Feedback
 
 **Rate limits**
 
 - **Per email address** (Redis): 3 reports a day, then 429; the report can still be sent without an address. Fixed window, `INCR` and `EXPIRE <window> NX` in one `MULTI`, so a crash cannot leave a counter without expiry. Refused requests count too. The address is hashed in the key.
 - **`POST /api/reports`** (in memory, `express-rate-limit`): 5 per minute and 20 per day per reporter (account or session), and 60 per minute per IP against new anonymous sessions. The daily limit keeps one reporter from using up the daily mail quota.
+- **`POST /api/feedback`** (in memory): 5 a day per account or session, 20 a day per IP and 50 a day in total, as feedback shares the daily mail quota with the mails owed to reporters. Invalid requests do not count.
 
 **No locks** (Postgres)
 
@@ -93,5 +94,6 @@ Accounts are not cached: every request reads the account by primary key, so dele
 **Mail queue** (Postgres)
 
 - Receipts and decision mails to reporters are stored in `mailQueue` in the same transaction as the report or decision. `processMailQueue` sends them every minute and right after queueing, and skips a run while another is still sending (in-process flag, one server process).
+- Feedback is queued as a mail to the operator and stored nowhere else.
 - A failed mail (Brevo error, also the daily quota of the free plan) is tried again an hour later and dropped with an error log once it has failed for 7 days.
 - The operator digest (hourly, only if reports came in during the last full hour) is sent directly and only logged when it fails.

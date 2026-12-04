@@ -13,10 +13,11 @@ All changes are grouped by type and the latest version appears first.
 * feat(report): let class members (also anonymous) report shared items, accounts and their class
 * feat(moderation): add password-protected moderation panel with bans and reporter mails
 * feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words (422)
+* feat(feedback): let class members (also anonymous) send bug reports and feature requests, mailed to support@taskminder.de
 * feat(homework/events/uploads): show usernames of author and last editor while they are class members
 * feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes
 * feat(landing): add mb21 award and animated quote carousel
-* docs(legal): add DSA contact points, word filter, reports, moderation, appeals and Brevo to terms, privacy policy and legal notice
+* docs(legal): add DSA contact points, word filter, reports, moderation, appeals, feedback and Brevo to terms, privacy policy and legal notice
 
 ### Fixed
 * fix(upload): editing an upload with new files no longer fails with "Invalid upload id"

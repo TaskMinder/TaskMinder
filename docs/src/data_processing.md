@@ -299,25 +299,26 @@ This documentation describes all database tables defined in the current Prisma s
 - **Retention**: open reports until decided, resolved ones for **six months** (to check appeals), then deleted by the daily cleanup. Appeals have no deadline (DSA Art. 20 does not apply to small providers, Art. 19(1)).
 - **Legal basis**: Art. 6(1)(c) GDPR with DSA Art. 16 and 17; Art. 6(1)(f) GDPR for keeping decisions. Stated in the privacy policy (no. 6).
 - **Reporter identity**: `reporterKey` only prevents duplicate open reports and is cleared with the decision; on account deletion, references become `null`.
-- **Visibility**: class members cannot see reports; the API never returns author ids, only usernames of current class members. Operator mails hold only report counts, never content.
+- **Visibility**: class members cannot see reports; the API never returns author ids, only usernames of current class members. Operator mails about reports hold only report counts, never content.
 - **Panel**: shared password, 3-hour login; each login and decision is logged with IP address and a hash of the panel session id.
 - **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; usernames with one are refused (422). No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
 - **Decisions and appeals**: made by a person; the decision mail and ban message state decision, ground, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
 
 ### 11. MailQueue Table
 
-**Purpose**: Mails reporters are owed (receipt, DSA Art. 16(4); decision, Art. 16(5)), queued in the same transaction as the report or decision so neither commits without its mail, then sent and retried until they go out.
+**Purpose**: Mails reporters are owed (receipt, DSA Art. 16(4); decision, Art. 16(5)), queued in the same transaction as the report or decision so neither commits without its mail, then sent and retried until they go out. Also feedback to the operator (`POST /api/feedback`), which is stored nowhere else.
 
 | Table.Field                     | Data Type | Intentionally Stored                                          | Potentially Unintentional                                        |
 | :------------------------------ | :-------- | :------------------------------------------------------------ | :--------------------------------------------------------------- |
 | MailQueue.mailId                | Integer   | Unique mail identifier                                        | -                                                                |
-| MailQueue.recipient             | String    | Reporter email, encrypted (aes-256-gcm)                       | **Personal contact data**                                        |
+| MailQueue.recipient             | String    | Reporter email (operator address for feedback), encrypted (aes-256-gcm) | **Personal contact data**                              |
 | MailQueue.subject / text        | String    | Receipt or decision text: report number, decision, ground, reasons, way to appeal | Decision reasons may describe the reported user's misconduct |
+| MailQueue.subject / text (feedback) | String | Type, title, description, optional contact email, account id, class id, API version and user agent; not encrypted | **Contact data**, **free text may contain personal data about others** |
 | MailQueue.nextAttemptAt / createdAt | BigInt | When to send next and when the mail was queued      | -                                                                |
 
 **Solutions**:
 
-- **Retention**: a mail is deleted as soon as it is sent. One that fails (also past Brevo's daily quota) is tried again an hour later, and dropped once it has failed for 7 days (logged without the address).
+- **Retention**: a mail is deleted as soon as it is sent. One that fails (also past Brevo's daily quota) is tried again an hour later, and dropped once it has failed for 7 days (logged with its subject, for feedback the title, but without the address). Feedback mails are deleted from the operator inbox after six months at the latest (in the mailbox, not by the backend).
 - **Key rotation**: the rotation script (`encrypt:rotate`) re-encrypts every recipient, reporter contact and class code that is not yet under the new primary key. Contacts that neither key decrypts are unusable and removed; such class codes are left as they are and listed in the log (an admin can generate a new class code).
 
 ---
@@ -354,9 +355,10 @@ Our Redis architecture serves as a cache to temporarily store data, reducing dat
 
 ### Email (Brevo)
 
-Moderation mails are sent through [Brevo](https://www.brevo.com) (Brevo SAS, Paris), which acts as a processor under the data processing agreement in its [terms of service](https://www.brevo.com/legal/termsofuse/#appendix-3-data-processing-agreement-dpa). Its servers are in France and Belgium; sub-processors may in individual cases act outside the EU, safeguarded by standard contractual clauses and the EU-US Data Privacy Framework. Brevo keeps a log of each sent mail (recipient, subject, time and a preview of the content, which can be turned off in the Brevo settings). It receives:
+Moderation and feedback mails are sent through [Brevo](https://www.brevo.com) (Brevo SAS, Paris), which acts as a processor under the data processing agreement in its [terms of service](https://www.brevo.com/legal/termsofuse/#appendix-3-data-processing-agreement-dpa). Its servers are in France and Belgium; sub-processors may in individual cases act outside the EU, safeguarded by standard contractual clauses and the EU-US Data Privacy Framework. Brevo keeps a log of each sent mail (recipient, subject, time and a preview of the content, which can be turned off in the Brevo settings). It receives:
 
 * Operator mails to support@taskminder.de: at most one per hour with the number of new and open reports and the address of the moderation panel
+* Feedback mails to support@taskminder.de: at most 50 a day with the content listed under `MailQueue`
 * For reporters who entered an email: the address, plus the receipt and the decision text with its reasons and the way to appeal
 
 ---
@@ -379,6 +381,6 @@ To maintain and improve our service quality, we collect certain telemetry data, 
 
 - **Document Version:** 2.7
 - **Stable Version Alignment:** v2.4.0
-- **Last Updated:** December 3rd, 2026
+- **Last Updated:** December 4th, 2026
 - **Next Scheduled Review:** Quarterly – December 31st, 2026
 - **Technical Contact:** [info@taskminder.de](mailto:info@taskminder.de)

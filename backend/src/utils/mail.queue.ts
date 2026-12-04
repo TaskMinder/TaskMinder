@@ -3,7 +3,8 @@ import { sendMail } from "../config/mail.js";
 import logger from "../config/logger.js";
 import { encryptionManager } from "./encryption.manager.js";
 
-// mails reporters are owed (DSA Art. 16(4), (5)), queued in the transaction that makes them due
+// mails reporters are owed (DSA Art. 16(4), (5)), queued in the transaction that makes them due,
+// and feedback to the operator
 type QueuedMail = {
   // encrypted with encryption manager (reporterContact as stored)
   recipient: string;
