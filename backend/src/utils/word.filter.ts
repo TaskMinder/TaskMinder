@@ -17,6 +17,9 @@ function toPattern(entry: string): string {
 }
 
 const BLOCKED_PATTERN = new RegExp(BLOCKED_WORDS.map(toPattern).join("|"), "u");
+const MAX_WORDS = Math.max(...BLOCKED_WORDS.map(entry => entry.split(" ").length));
+// word with rich text tags inside of it: "<b>fu</b>ck"
+const WORD = /(?:<[^<>]*>|[^\s<])+/g;
 
 // same letters for "Fück", "fuuuck" and "FUCK": no case, accents, invisible characters or long repetitions
 function normalize(text: string): string {
@@ -44,4 +47,26 @@ export function findBlockedWord(text: string): string | null {
     if (match) return match[0];
   }
   return null;
+}
+
+// "***" in place of text, tags stay: "<b>Hure</b>" becomes "<b>***</b>"
+function censorWord(word: string): string {
+  const leadingTags = /^(?:<[^<>]*>)*/.exec(word)![0];
+  return leadingTags + "***" + (word.slice(leadingTags.length).match(/<[^<>]*>/g) ?? []).join("");
+}
+
+// replaces every word containing a blocked word with "***". Entries of several words ("geh sterben") are found
+// by checking groups of neighbouring words, shortest first, so "eine Hure" only censors "Hure"
+export function censorBlockedWords(text: string): string {
+  const words = text.match(WORD) ?? [];
+  const censored = new Set<number>();
+  for (let size = 1; size <= MAX_WORDS; size++) {
+    for (let start = 0; start + size <= words.length; start++) {
+      const group = Array.from({ length: size }, (_, k) => start + k);
+      if (group.some(i => censored.has(i)) || findBlockedWord(words.slice(start, start + size).join(" ")) === null) continue;
+      group.forEach(i => censored.add(i));
+    }
+  }
+  let index = 0;
+  return text.replace(WORD, word => (censored.has(index++) ? censorWord(word) : word));
 }

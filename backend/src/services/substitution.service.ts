@@ -4,6 +4,7 @@ import iconv from "iconv-lite";
 import logger from "../config/logger.js";
 import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
+import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { BigIntreplacer } from "../utils/common.functions.js";
 
 type SubstitutionData = {
@@ -18,6 +19,8 @@ const SUBSTITUTION_OFFPEAK_TTL_SECONDS = 10 * 60;
 const SUBSTITUTION_PREFETCH_TTL_SECONDS = 1 * 60;
 // max 5 substitution fetches at the same time to DSBMobile server
 const SUBSTITUTION_PREFETCH_CONCURRENCY = 5;
+// 30 days, so the last known plan survives holidays
+const SUBSTITUTION_SNAPSHOT_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 // peak time during workdays (monday - friday) between 6 and 9 am
 const isPeakSubstitutionWindow = (date: Date = new Date()): boolean => {
@@ -46,6 +49,36 @@ async function fetchFromDSBMobileServer(authId: string): Promise<{
     throw new Error("Could not retrieve timetable URLs from DSB.");
   }
   return { plan1Url, plan2Url };
+}
+
+// tell all classes of school to refetch their substitutions
+async function onSubstitutionsChanged(dsbMobileUser: string): Promise<void> {
+  const classes = await prisma.class.findMany({
+    where: { dsbMobileActivated: true, dsbMobileUser, dsbMobilePassword: { not: null } },
+    select: { classId: true }
+  });
+  for (const { classId } of classes) {
+    emitSocketToClass(classId, SOCKET_EVENTS.SUBSTITUTIONS);
+  }
+  logger.info(`Substitutions changed for school: ${dsbMobileUser}, notified ${classes.length} classes`);
+}
+
+// Compare freshly fetched plan with last known one and announce differences
+async function detectSubstitutionChange(dsbMobileUser: string, data: SubstitutionData): Promise<void> {
+  try {
+    const snapshot = JSON.stringify({ plan1: data.plan1, plan2: data.plan2 });
+    const previousSnapshot = await redisClient.set(
+      generateCacheKey(CACHE_KEY_PREFIXES.SUBSTITUTIONS_SNAPSHOT, dsbMobileUser),
+      snapshot,
+      { expiration: { type: "EX", value: SUBSTITUTION_SNAPSHOT_TTL_SECONDS }, GET: true }
+    );
+    if (previousSnapshot === null || previousSnapshot === snapshot) return;
+
+    await onSubstitutionsChanged(dsbMobileUser);
+  }
+  catch (error) {
+    logger.error(`Error detecting substitution changes for school ${dsbMobileUser}: ${error}`);
+  }
 }
 
 export async function loadSubstitutionData(
@@ -107,7 +140,9 @@ export async function loadSubstitutionData(
       timestamp: Date.now()
     };
     await redisClient.set(cacheKey, JSON.stringify(cachePayload, BigIntreplacer), { expiration: { type: "EX", value: ttlSeconds } });
-    
+    // AFTER cache write, so notified clients don't refetch old plan
+    await detectSubstitutionChange(dsbMobileUser, substitutionsResult);
+
     return substitutionsResult;
   } 
   catch (error) {

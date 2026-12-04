@@ -8,6 +8,7 @@ export const CACHE_KEY_PREFIXES = {
   HOMEWORK: "homework_data",
   EVENT: "event_data",
   SUBSTITUTIONS: "substitutions_data",
+  SUBSTITUTIONS_SNAPSHOT: "substitutions_snapshot",
   LESSON: "lesson_data",
   EVENTTYPE: "event_type_data",
   EVENTTYPESTYLE: "event_type_styles",

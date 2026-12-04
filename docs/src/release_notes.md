@@ -7,35 +7,27 @@ All changes are grouped by type and the latest version appears first.
 ## \[v2.4.0] - 2026-12-??
 
 ### Breaking Changes
-* chore(deploy): require new docker secrets `brevo_api_key.txt` and `moderation_password.txt` (`BREVO_API_KEY`, `MODERATION_PASSWORD`)
-* chore(deploy): serve moderation panel at root of its own host `moderation.<domain>` in production
+* chore(deploy): require docker secrets `brevo_api_key.txt` and `moderation_password.txt`, moderation panel served at `moderation.<domain>`
 
 ### Added
-* feat(report): let class members (also anonymous) report shared homework, events, uploads, accounts and their class (e.g. class name or timetable) with a category, description (only required for the class) and optional contact email
-* feat(moderation): add password-protected moderation panel
-* feat(moderation): refuse texts with blocked words (usernames, class, team, subject and event type names, timetable, shared homework and events, uploads and upload requests)
-* feat(homework/events/uploads): track the author and last editor of shared and personal items
-* feat(homework/events/uploads): return usernames of author and last editor (`authorName`, `lastEditorName`) while they are members of the class
-* docs(legal): add DSA contact points and a report address for people outside of a class to the legal notice and terms
-* docs(legal): add word filter, reports, moderation and appeal section to the terms and reports/moderation and Brevo sections to the privacy policy
+* feat(report): let class members (also anonymous) report shared items, accounts and their class
+* feat(moderation): add password-protected moderation panel with bans and reporter mails
+* feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words (422)
+* feat(homework/events/uploads): show usernames of author and last editor while they are class members
+* feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes
+* feat(landing): add mb21 award and animated quote carousel
+* docs(legal): add DSA contact points, word filter, reports, moderation, appeals and Brevo to terms, privacy policy and legal notice
 
 ### Fixed
 * fix(upload): editing an upload with new files no longer fails with "Invalid upload id"
-* fix(upload): copy picked files into memory before sending to avoid truncated uploads on iOS/iPadOS WebKit ("Unexpected end of form")
-* fix(upload): respond with 400 instead of 500 to incomplete or malformed multipart uploads
-* fix(upload): only expose expected error reasons of failed uploads to clients, internal errors are stored as `unknown_error`
-* fix(offline): clear cached API data and queued offline requests when the account or class changes, so they do not carry over to the next user on a shared device
-* fix(offline): show an offline page instead of a plain-text error when a page cannot be loaded offline
-* fix(offline): only remove TaskMinder's own caches when cleaning up outdated service worker caches
+* fix(upload): avoid truncated uploads on iOS/iPadOS WebKit ("Unexpected end of form")
+* fix(upload): 400 instead of 500 for malformed multipart uploads; show readable failure reasons without exposing internal errors
+* fix(offline): clear cached data and queued requests when account or class changes (shared devices)
+* fix(offline): show an offline page instead of a plain-text error
 
 ### Changed
-* chore(upload): show readable reasons for failed uploads (unsupported type, potential threat, invalid text encoding, timeout, queue failure)
-* chore(docs): document author id omission, rate limits, report tables and mail processing in cache architecture and data processing docs
-* chore(subject): rename teacher salutation values from m/w/d to m/f/d
 * chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
-* refactor(backend): name the special team and subject ids (`ALL_TEAMS`, `OTHER_SUBJECT`, `BREAK_SUBJECT`) in one file instead of `-1`
-* refactor(backend): throw request errors with `throwError` everywhere
-* chore(settings): sort class members alphabetically
+* chore(subject): rename teacher salutation values from m/w/d to m/f/d
 * chore(packages): bump packages (npm, vendor, docker)
 
 ---

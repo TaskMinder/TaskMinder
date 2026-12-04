@@ -295,18 +295,14 @@ This documentation describes all database tables defined in the current Prisma s
 
 **Solutions**:
 
-- **Contact data**: `reporterContact` is encrypted and cleared once the report is resolved; the decision mail to it waits in `MailQueue` (encrypted as well) until it is sent. Reporters can enter any address, so one email address can be given on 3 filed reports per day; beyond that the report is refused (429) and can be sent without an address. Mails Brevo refuses (also past its daily quota) wait in `MailQueue`.
-- **Retention**: open reports are kept until decided. Resolved reports are kept for **six months**, then deleted by the daily cleanup, only to check appeals against the original content and decision. Appeals have no deadline: the complaint system of DSA Art. 20 (open for at least six months) does not apply to micro and small providers (Art. 19(1)).
-- **Legal basis**: Art. 6(1)(c) GDPR with DSA Art. 16 and 17; Art. 6(1)(f) GDPR for keeping decisions for appeals. The privacy policy (about page, no. 6) states data, purpose and retention.
-- **Reporter identity**: `reporterKey` is only needed to refuse duplicate open reports, so it is cleared with the decision; appeals name the report number instead.
-- **Account deletion**: references are set to `null`; the account id inside `reporterKey` of an open report stays until it is resolved.
-- **Operator mail**: the operator gets one mail per hour in which reports came in (at most 24 a day), holding only the number of new and open reports and the panel address, never content.
-- **Panel**: password, own session cookie, 3-hour login. The password is shared, so each login and decision is logged with the IP address and a hash of the panel session id
-- **Visibility**: class members cannot see whether an item was reported; author ids are never returned by the API, only usernames of current class members.
-- **Word filter**: texts other users can see are compared with the list in `config/blocked.words.ts` before they are stored (`filterWords` middleware, App Store guideline 1.2). A match is refused with 422 and the word; nothing is stored and no report or ban follows. Not checked: personal homework and events, file contents, reports and texts stored before the filter existed. The terms of use (no. 5) describe it (DSA Art. 14(1)).
-- **Reports by mail**: people outside of a class report illegal content to support@taskminder.de (DSA Art. 16, terms of use no. 5). These reports are not in the panel: receipt and decision are answered by hand.
-- **Decisions**: made by a person. The decision mail and ban message (DSA Art. 16(5), 17) state decision, ground, reasons and how to appeal: by mail to support@taskminder.de, naming the report number or username, plus the right to go to court. A ban also resolves the open reports on the banned account from every class. Accepted ban appeals are lifted in the panel; removed content cannot be restored.
-- **Bans**: a ban removes the account from its class like a kick (joined teams, homework checks and uploader of its uploads go too); an unban does not restore the membership. If the class then has no admin, its longest member becomes admin; a class without another member stays without admin.
+- **Contact data**: `reporterContact` is encrypted and cleared once the report is resolved; mails wait encrypted in `MailQueue`. One address can be given on at most 3 reports a day (429), so the form cannot be used to mail third parties.
+- **Retention**: open reports until decided, resolved ones for **six months** (to check appeals), then deleted by the daily cleanup. Appeals have no deadline (DSA Art. 20 does not apply to small providers, Art. 19(1)).
+- **Legal basis**: Art. 6(1)(c) GDPR with DSA Art. 16 and 17; Art. 6(1)(f) GDPR for keeping decisions. Stated in the privacy policy (no. 6).
+- **Reporter identity**: `reporterKey` only prevents duplicate open reports and is cleared with the decision; on account deletion, references become `null`.
+- **Visibility**: class members cannot see reports; the API never returns author ids, only usernames of current class members. Operator mails hold only report counts, never content.
+- **Panel**: shared password, 3-hour login; each login and decision is logged with IP address and a hash of the panel session id.
+- **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; usernames with one are refused (422). No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
+- **Decisions and appeals**: made by a person; the decision mail and ban message state decision, ground, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
 
 ### 11. MailQueue Table
 

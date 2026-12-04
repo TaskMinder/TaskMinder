@@ -1,7 +1,4 @@
-// words no text visible to other users may contain (App Store guideline 1.2), checked by utils/word.filter.ts
-// "word" matches the whole word only, "word*" also its continuations, "*word*" also inside of compounds.
-// Write entries in lower case without umlauts ("ö" as "o", "ß" as "ss"); repeated letters and digits used
-// as letters ("f1ck") are handled by the filter.
+// words no text visible to other users may contain (App Store guideline 1.2)
 export const BLOCKED_WORDS = [
   // German insults
   "*arschloch*",

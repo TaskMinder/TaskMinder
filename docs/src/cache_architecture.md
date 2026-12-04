@@ -25,6 +25,7 @@ A hit returns the cached value. A miss queries the database, writes the result w
 | `event_type_data`, `subject_data`, `lesson_data`, `teams_data`, `upload_metadata`, `upload_requests`     | Rows (JSON)                            | 3600 s                              |
 | `event_type_styles`                                                                                      | Rendered CSS, sent to the client as is | 3600 s                              |
 | `substitutions_data`                                                                                     | `{ data, timestamp }`                  | 60 s / 600 s                        |
+| `substitutions_snapshot`                                                                                 | Last fetched plan 1 and 2 (JSON)       | 30 days                             |
 | `site_statistics`                                                                                        | JSON object                            | 300 s (`statisticsCacheExpiration`) |
 
 **Homework and events**: team-scoped items are in the shared key of the class, personal ones in one key per account. Reads merge both and sort them again; anonymous viewers only get the shared one. Writes only invalidate the key they touched.
@@ -43,6 +44,7 @@ No list says whether an item has an open report; only the moderation panel shows
 - **Refresh**: `timestamp` gives the age independently of the TTL. Outside the peak window, entries older than 600 s are refreshed on demand.
 - **Failed fetch**: the cached entry is served instead of an error.
 - **Prefetch**: every minute in the peak window, a background job loads every DSB-activated school (once per `dsbMobileUser`, batches of 5, always 60 s TTL).
+- **Change detection**: after each successful fetch and cache write, the plans are swapped into `cache:substitutions_snapshot:<dsbMobileUser>` (`SET … GET`, 30-day TTL, so the last known plan survives holidays). If the previous snapshot exists and differs, every DSB-activated class of that school gets the `updateSubstitutions` socket event. The first fetch after the snapshot expired never notifies. Errors are only logged.
 
 **Site statistics** use one global key, `cache:site_statistics`, because `/stats` covers the whole database. The TTL matches the route's `Cache-Control: public, max-age=300`. The key is never invalidated explicitly, since too many code paths change the numbers.
 

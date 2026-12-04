@@ -18,7 +18,8 @@ export const SOCKET_EVENTS = {
   JOINED_TEAMS: "updateJoinedTeams",
   EVENT_TYPES: "updateEventTypes",
   TIMETABLES: "updateTimetables",
-  CLASS_INFO: "updateClassInfo"
+  CLASS_INFO: "updateClassInfo",
+  SUBSTITUTIONS: "updateSubstitutions"
 } as const;
 
 export type socketEvent =
