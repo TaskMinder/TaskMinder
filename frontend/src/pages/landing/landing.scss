@@ -503,6 +503,10 @@ h3 {
   }
 }
 
+#quotes-track {
+  display: contents;
+}
+
 .quote {
   min-width: 100%;
   scroll-snap-align: center;
@@ -513,6 +517,49 @@ h3 {
 
   @media (min-width: 1400px) {
     min-width: calc((100% - 2rem) / 3);
+  }
+}
+
+#quotes-caroussel.quotes-animated {
+  #quotes {
+    overflow: hidden;
+  }
+
+  #quotes-track {
+    display: flex;
+    flex: none;
+    --time-per-quote: 8.2667s;
+    animation: quotes-move calc(var(--quotes-num) * var(--time-per-quote)) linear infinite;
+    animation-delay: calc((1 - var(--quotes-num)) * var(--time-per-quote));
+    will-change: transform;
+  }
+
+  #quotes:hover #quotes-track,
+  #quotes:has(:focus-visible) #quotes-track {
+    animation-play-state: paused;
+  }
+
+  .quote {
+    min-width: 0;
+    flex: none;
+    width: 30rem;
+    max-width: calc(100vw - 4rem);
+    margin-right: 1rem;
+  }
+
+  @media (min-width: 1400px) {
+    margin-left: calc(-2rem - var(--safe-area-left));
+    margin-right: calc(-2rem - var(--safe-area-right));
+
+    #quotes {
+      max-width: 240rem;
+    }
+  }
+}
+
+@keyframes quotes-move {
+  to {
+    transform: translateX(-50%);
   }
 }
 
@@ -528,13 +575,41 @@ h3 {
   margin-top: 0.5rem;
 }
 
-#startup-teens {
-  max-width: 30rem;
+#awards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  max-width: 61rem;
   margin: auto;
-  width: 100%;
 
+  @media (max-width: 1000px) {
+    grid-template-columns: 1fr;
+    max-width: 30rem;
+  }
+}
+
+.award {
   &::before {
-    background: svgs.make-medal($primary-rgb) 0 0 / 2rem 2rem no-repeat;
+    display: none;
+  }
+
+  .award-logo {
+    display: block;
+  }
+
+  #award-logo-mb21 {
+    width: 3.5rem;
+    border-radius: 0.5rem;
+  }
+
+  #award-logo-startup-teens {
+    width: 7.5rem;
+    margin-left: 1rem;
+
+    @media (max-width: 500px) {
+      width: 6rem;
+      margin-left: 0;
+    }
   }
 }
 

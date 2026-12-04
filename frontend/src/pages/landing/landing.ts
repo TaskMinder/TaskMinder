@@ -65,46 +65,46 @@ function updateStats(stats: {name: string, end: number}[], statsStart: number): 
 
 function setupQuotes(): void {
   const container = document.getElementById("quotes")!;
-  const num = container.children.length;
-  const first = container.children[0];
-  const second = container.children[1];
-  const prevlast = container.children[num - 2];
-  const last = container.children[num - 1];
-  const quoteWidth = first.getBoundingClientRect().width;
-  container.append(first.cloneNode(true));
-  container.append(second.cloneNode(true));
-  container.prepend(last.cloneNode(true));
-  container.prepend(prevlast.cloneNode(true));
+  const track = document.getElementById("quotes-track")!;
+  const quotes = [...track.children];
+  const num = quotes.length;
+  track.append(...quotes.map(q => q.cloneNode(true)));
 
-  container.scrollLeft = quoteWidth + 16;
+  if (window.matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) {
+    container.style.setProperty("--quotes-num", num.toString());
+    document.getElementById("quotes-caroussel")!.classList.add("quotes-animated");
+    // Focusing link in hidden quote scrolls to it, which would shift animation
+    container.addEventListener("focusout", () => container.scrollLeft = 0);
+    return;
+  }
+
+  track.prepend(...quotes.slice(-2).map(q => q.cloneNode(true)));
+  const getStep = (): number => quotes[0].getBoundingClientRect().width + 16;
+
+  container.scrollLeft = getStep();
   container.addEventListener("scroll", () => {
-    if (Math.abs(container.scrollLeft) < 1) {
-      container.scrollLeft = num * (quoteWidth + 16);
+    const step = getStep();
+    if (container.scrollLeft < 1) {
+      container.scrollLeft += num * step;
     }
-    else if (Math.abs(container.scrollLeft - (num + 1) * (quoteWidth + 16)) < 1) {
-      container.scrollLeft = quoteWidth + 16;
+    else if (container.scrollLeft > (num + 1) * step - 1) {
+      container.scrollLeft -= num * step;
     }
   });
 
   document.getElementById("quotes-caroussel-left")?.addEventListener("click", () => {
     container.scrollBy({
-      left: - quoteWidth - 16,
+      left: - getStep(),
       behavior: "smooth"
     });
   });
 
   document.getElementById("quotes-caroussel-right")?.addEventListener("click", () => {
     container.scrollBy({
-      left: quoteWidth + 16,
+      left: getStep(),
       behavior: "smooth"
     });
   });
-
-  if (window.matchMedia("(hover: hover)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    setInterval(() => {
-      if (!document.hidden && !container.matches(":hover") && !container.matches(":focus-within")) container.scrollLeft += 1;
-    }, 10);
-  }
 }
 
 function toggleScrollFade(el: HTMLElement): void {
