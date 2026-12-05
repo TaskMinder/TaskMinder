@@ -3,7 +3,7 @@ type ModerationAction = "dismiss" | "remove" | "ban" | "remove_and_ban" | "rotat
 type Ground = "terms" | "illegal";
 // timestamps from the database arrive as strings (BigInt)
 type Timestamp = string;
-type AccountInfo = { username: string; deleted: boolean; bannedAt: Timestamp | null } | null;
+type AccountInfo = { username: string; deleted: boolean; isDemo: boolean; bannedAt: Timestamp | null } | null;
 // file of reported upload, downloadable from panel
 type CurrentFile = { fileMetaDataId: number; mimeType: string; size: number };
 
@@ -210,9 +210,9 @@ function accountText(accountId: number | null, account: AccountInfo): string {
   return `#${accountId} ${account.username}${account.deleted ? " (gelöscht)" : ""}${account.bannedAt ? " (gesperrt)" : ""}`;
 }
 
-// an account that can still be banned: neither deleted nor banned yet
+// an account that can still be banned: neither deleted nor banned yet, and not the public login of the demo class
 function isBannable(account: AccountInfo): boolean {
-  return account !== null && !account.deleted && account.bannedAt === null;
+  return account !== null && !account.deleted && !account.isDemo && account.bannedAt === null;
 }
 
 function isBanAction(action: ModerationAction): boolean {
@@ -552,7 +552,7 @@ function updateDecisionForm(): void {
   byId("decision-reason-hint").textContent = reason;
   byId("decision-ground-group").hidden = action === "dismiss";
   byId("decision-ban-group").hidden = !isBanAction(action);
-  byId("decision-rotate-group").hidden = rotate === undefined || currentReport?.report.classId === null;
+  byId("decision-rotate-group").hidden = rotate === undefined || !currentReport?.actions.includes("rotate_class_code");
   byId("decision-rotate-hint").textContent = rotate ?? "";
   // a banned account still knows the class code, so bans change it unless the operator unticks it
   byId<HTMLInputElement>("decision-rotate").checked = isBanAction(action);

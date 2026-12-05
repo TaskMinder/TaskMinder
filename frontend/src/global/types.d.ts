@@ -29,7 +29,7 @@ type MonthDates = Date[][];
 export type UserEventName = "change";
 export type UserEventCallback = (...args: unknown[]) => void;
 
-type Bootstrap = { version: string, maintenance: boolean, online: boolean }
+type Bootstrap = { version: string, maintenance: boolean, online: boolean, ban?: { statement: string } | null }
 
 // Data Accessors
 type DataAccessorEventName = "update" | "change";
@@ -57,7 +57,7 @@ type ClassInfo = {
   className: string;
   isTestClass: boolean;
   createdAt: string;
-  defaultPermission: number;
+  defaultPermissionLevel: number;
 }
 
 // Class Members

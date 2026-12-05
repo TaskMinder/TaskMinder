@@ -18,9 +18,7 @@ import {
   cleanupOldHomework,
   cleanupTestClasses,
   cleanupStuckUploads,
-  cleanupModerationRecords,
-  migrateEventAndHomeworkDates,
-  migrateUploadMetadataDates
+  cleanupModerationRecords
 } from "./utils/db.cleanup.js";
 import { initializeUploadWorkerServices, startUploadWorker } from "./utils/upload.process.worker.js";
 import { cleanupStaleUploadFiles } from "./utils/upload.cleanup.js";
@@ -28,8 +26,9 @@ import { envConfig } from "./config/env.js";
 import { BigIntreplacer } from "./utils/common.functions.js";
 import { prefetchSubstitutionDataForAllClasses } from "./services/substitution.service.js";
 import { sendOpenReportDigest } from "./services/report.service.js";
+import { resetDemoClass } from "./services/demo.service.js";
 import { processMailQueue } from "./utils/mail.queue.js";
-import checkAccess from "./middleware/access.middleware.js";
+import checkAccess, { isSessionAccountBanned, redirectBanned } from "./middleware/access.middleware.js";
 import { ErrorHandler } from "./middleware/error.middleware.js";
 import { loggerMiddleware } from "./middleware/logger.middleware.js";
 import { metricsMiddleware } from "./middleware/metrics.middleware.js";
@@ -146,6 +145,15 @@ app.get("/", (req: Request, res: Response) => {
 
 const pagesPath = path.join(__dirname, "..", "..", "frontend", "dist", "pages");
 
+app.get(["/join", "/main", "/homework", "/events", "/uploads"], redirectBanned);
+
+app.get("/banned", async (req, res) => {
+  if (!(await isSessionAccountBanned(req.session))) {
+    return res.redirect(302, "/join");
+  }
+  res.sendFile(path.join(pagesPath, "banned", "banned.html"));
+});
+
 app.get("/join", (req, res) => {
   const action = req.query.action;
   const legacyOrigin = Object.hasOwn(req.query, "legacy_origin") ? "legacy_origin" : "";
@@ -257,17 +265,10 @@ cron.schedule("0 * * * *", () => {
   void sendOpenReportDigest();
 });
 
-// Run demo class script every week (once) - only for demo class
-// This is not relevant if you do not have a demo class set up
-cron.schedule("0 0 * * 0", () => {
-  logger.info("Starting weekly demo class date migration");
-  migrateEventAndHomeworkDates();
-  migrateUploadMetadataDates();
-});
-
-// Run test class deletion every 15mins
+// Run test class deletion and demo class reset every 15mins
 cron.schedule("*/15 * * * *", () => {
   cleanupTestClasses();
+  resetDemoClass();
 });
 
 // Prefetch substitutions every minute during weekday mornings (06:00-08:59)
@@ -302,6 +303,8 @@ const bootstrap = async (): Promise<void> => {
     void startUploadWorker().catch(err => {
       logger.error(`Upload worker failed unexpectedly: ${err}`);
     });
+
+    await resetDemoClass();
 
     server.listen(3000, () => {
       logger.info("Server running at http://localhost:3000");

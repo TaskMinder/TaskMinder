@@ -853,7 +853,9 @@ export async function updateClassInfo(): Promise<void> {
     }
   });
 
-  $(`#set-logged-out-users-role-select option[value="${currentClassInfo.defaultPermission}"]`).attr("selected", "");
+  const savedRole = currentClassInfo.defaultPermissionLevel.toString();
+  $("#set-logged-out-users-role-select option").removeAttr("selected").filter(`[value="${savedRole}"]`).attr("selected", "");
+  $("#set-logged-out-users-role-select").val(savedRole).trigger("change");
 }
 
 function updateTestClassTimeLeft(): void {
@@ -876,6 +878,8 @@ async function updateOnUserChange(): Promise<void> {
 
   $("#delete-account-button").show();
   $("#delete-account").hide();
+
+  updateUnavailable();
 
   if (user.classJoined !== null) {
     $(".not-joined-info").toggle(!user.classJoined).toggleClass("d-flex", !user.classJoined);
@@ -927,10 +931,11 @@ async function updateOnUserChange(): Promise<void> {
 
 async function updateUnavailable(): Promise<void> {
   const b = await bootstrap();
-  $(`
-    #logout-button, #change-password-button, #change-username-button, #delete-account-button,
-    #leave-class-button, #delete-class-button
-  `).prop("disabled", (! b.online) || b.maintenance);
+  const unavailable = (! b.online) || b.maintenance;
+  const isDemoAccount = user.isDemoVisitor && user.username === "demo";
+  $("#logout-button, #delete-class-button").prop("disabled", unavailable);
+  $("#change-password-button, #change-username-button, #delete-account-button, #leave-class-button")
+    .prop("disabled", unavailable || isDemoAccount);
 }
 
 export async function init(): Promise<void> {

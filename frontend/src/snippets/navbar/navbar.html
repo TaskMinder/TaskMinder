@@ -1,6 +1,6 @@
 <nav class="navbar bg-body-tertiary fixed-top">
   <div class="container-fluid position-relative">
-    <button class="btn btn-semivisible" data-bs-toggle="offcanvas" data-bs-target="#navbar-offcanvas" aria-label="Mehr Links anzeigen">
+    <button class="btn btn-semivisible order-first" data-bs-toggle="offcanvas" data-bs-target="#navbar-offcanvas" aria-label="Mehr Links anzeigen">
       <i class="fas fa-bars" aria-hidden="true"></i>
     </button>
 
@@ -25,6 +25,26 @@
           <a class="nav-link" href="/settings" data-pjax>Einstellungen</a>
         </li>
       </ul>
+    </div>
+
+    <div class="order-first order-lg-0" id="demo-info">
+      <button
+        class="btn btn-semivisible"
+        id="demo-info-button"
+        data-bs-toggle="dropdown"
+        data-bs-auto-close="outside"
+        aria-expanded="false"
+        aria-label="Infos zur Demoklasse"
+      >
+        <i class="fa-solid fa-circle-info text-primary-emphasis" aria-hidden="true"></i>
+        <span class="text-primary-emphasis" id="demo-reset-countdown"></span>
+      </button>
+      <div class="dropdown-menu" id="demo-info-popup">
+        <div class="text-center text-primary-emphasis fw-bold text-nowrap">Demoklasse</div>
+        <div class="form-text">
+          Änderungen an Hausaufgaben und Ereignissen werden alle 15 Minuten zurückgesetzt. Dateien kannst du hier nur ansehen.
+        </div>
+      </div>
     </div>
 
     <button

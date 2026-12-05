@@ -2,6 +2,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import classController from "../controllers/class.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
+import { protectDemoAccount } from "../middleware/demo.middleware.js";
 import { validate } from "../middleware/validation.middleware.js";
 import { filterWords } from "../middleware/word.filter.middleware.js";
 import { 
@@ -36,7 +37,14 @@ router.post(
   classController.createClass
 );
 router.post("/join", writeClassLimiter, validate(joinClassSchema), classController.joinClass);
-router.delete("/:id/members/me", writeClassLimiter, checkAccess(["CLASS"]), validate(leaveClassSchema), classController.leaveClass);
+router.delete(
+  "/:id/members/me",
+  writeClassLimiter,
+  checkAccess(["CLASS"]),
+  protectDemoAccount,
+  validate(leaveClassSchema),
+  classController.leaveClass
+);
 router.delete("/:id", writeClassLimiter, checkAccess(["CLASS", "ADMIN"]), validate(deleteClassSchema), classController.deleteClass);
 router.patch(
   "/:id/default-permission",

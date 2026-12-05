@@ -60,6 +60,7 @@ This documentation describes all database tables defined in the current Prisma s
 | dsbMobileUser          | String    | **Third-party service username (DSB Mobile)**  | **Risk**: Credentials for external system                    |
 | dsbMobilePassword      | String    | **Third-party service password (DSB Mobile)**  | **Risk**: Enables account compromise                         |
 | dsbMobileClass         | String    | Class Name to filter in substitution data      | May identify the specific class                              |
+| demoSavedAt            | BigInt    | When the demo class was first saved as DemoItem or its upload dates were last moved, empty for all other classes | -                              |
 
 
 **Privacy Concerns**:
@@ -320,6 +321,24 @@ This documentation describes all database tables defined in the current Prisma s
 
 - **Retention**: a mail is deleted as soon as it is sent. One that fails (also past Brevo's daily quota) is tried again an hour later, and dropped once it has failed for 7 days (logged with its subject, for feedback the title, but without the address). Feedback mails are deleted from the operator inbox after six months at the latest (in the mailbox, not by the backend).
 - **Key rotation**: the rotation script (`encrypt:rotate`) re-encrypts every recipient, reporter contact and class code that is not yet under the new primary key. Contacts that neither key decrypts are unusable and removed; such class codes are left as they are and listed in the log (an admin can generate a new class code).
+
+---
+
+### 12. DemoItem Table
+
+**Purpose**: Homework and events of the demo class as its admins left them, restored every 15 minutes. Empty without a demo class; no other class is stored here.
+
+| Table.Field                     | Data Type | Intentionally Stored                                          | Potentially Unintentional                                        |
+| :------------------------------ | :-------- | :------------------------------------------------------------ | :--------------------------------------------------------------- |
+| DemoItem.itemType / itemId      | Enum / Integer | Homework or event the copy belongs to                    | -                                                                |
+| DemoItem.classId                | Integer   | Demo class                                                    | -                                                                |
+| DemoItem.data                   | JSON      | Text, dates, subject or event type, team, author and last editor (account ids) | -                                               |
+| DemoItem.savedAt                | BigInt    | When the copy was made; saved dates move on one week per week since then | -                                                     |
+
+**Solutions**:
+
+- **Visitors**: what they enter in the demo class, also personal homework and events, is deleted with the next reset and never copied (unless an admin edits it).
+- **Retention**: until an admin deletes the homework or event, or the class is deleted.
 
 ---
 

@@ -12,6 +12,7 @@ import {
 import { invalidateAuthorNames } from "../utils/author.names.js";
 import { banStatement } from "../utils/moderation.statements.js";
 import { throwError } from "../utils/common.functions.js";
+import { isDemoClass } from "./demo.service.js";
 
 const SALTROUNDS = 10;
 
@@ -27,6 +28,7 @@ export default {
         username: string;
       };
       permissionLevel?: number;
+      isDemoClass?: boolean;
       ban?: { bannedAt: number; statement: string };
     };
 
@@ -68,13 +70,14 @@ export default {
     if (res.loggedIn && accountIdInDatabase) {
       const joinedClass = await prisma.joinedClass.findUnique({
         where: { accountId: accountIdInDatabase },
-        select: { permissionLevel: true, classId: true }
+        select: { permissionLevel: true, classId: true, Class: { select: { classCodeHash: true } } }
       });
 
       if (joinedClass) {
         res.classJoined = true;
         res.permissionLevel = joinedClass.permissionLevel;
         res.classId = joinedClass.classId;
+        res.isDemoClass = isDemoClass(joinedClass.Class);
         session.classId = joinedClass.classId.toString();
       }
       else {
@@ -87,13 +90,14 @@ export default {
       const classId = parseInt(session.classId, 10);
       const classInDb = await prisma.class.findUnique({
         where: { classId},
-        select: { defaultPermissionLevel: true, classId: true }
+        select: { defaultPermissionLevel: true, classId: true, classCodeHash: true }
       });
 
       if (classInDb) {
         res.classJoined = true;
         res.classId = classInDb.classId;
         res.permissionLevel = classInDb.defaultPermissionLevel;
+        res.isDemoClass = isDemoClass(classInDb);
       }
       else {
         delete session.classId;

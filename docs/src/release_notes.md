@@ -15,6 +15,7 @@ All changes are grouped by type and the latest version appears first.
 * feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words (422)
 * feat(feedback): let class members (also anonymous) send bug reports and feature requests, mailed to support@taskminder.de
 * feat(homework/events/uploads): show usernames of author and last editor while they are class members
+* feat(demo): visitors can edit homework and events of the demo class; every 15 minutes it is restored as its admins left it
 * feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes
 * feat(landing): add mb21 award and animated quote carousel
 * docs(legal): add DSA contact points, word filter, reports, moderation, appeals, feedback and Brevo to terms, privacy policy and legal notice
@@ -25,6 +26,10 @@ All changes are grouped by type and the latest version appears first.
 * fix(upload): 400 instead of 500 for malformed multipart uploads; show readable failure reasons without exposing internal errors
 * fix(offline): clear cached data and queued requests when account or class changes (shared devices)
 * fix(offline): show an offline page instead of a plain-text error
+* fix(demo): password, username, class and existence of the public `demo` account can no longer be changed by visitors
+* fix(demo): find the demo class only by its class code, not by the name "Demo" any class can have
+* fix(settings): show the saved default role instead of always "Mitglied"
+* fix(upload): hide buttons for upload requests and duplicating files from members without edit permission
 
 ### Changed
 * chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created

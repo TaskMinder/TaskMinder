@@ -247,8 +247,23 @@ export async function init(): Promise<void> {
   $(".login-register-back-button").off("click").on("click", resetLoginRegister);
 }
 
+// demo class is reset at :00, :15, :30 and :45
+const DEMO_RESET_INTERVAL = 15 * 60 * 1000;
+let demoResetTimer: NodeJS.Timeout | undefined;
+
+function updateDemoResetCountdown(): void {
+  const timeLeft = DEMO_RESET_INTERVAL - Date.now() % DEMO_RESET_INTERVAL;
+  $("#demo-reset-countdown").text(`${Math.ceil(timeLeft / 60_000)} min`);
+}
+
 $(() => {
   user.on("change", (function _() {
+    $("#demo-info").toggle(user.isDemoVisitor);
+    clearInterval(demoResetTimer);
+    if (user.isDemoVisitor) {
+      updateDemoResetCountdown();
+      demoResetTimer = setInterval(updateDemoResetCountdown, 1000);
+    }
     $(".class-joined-content").toggle(user.classJoined ?? false);
     $(".navbar-home-link").attr("href", user.classJoined ? "/main" : "/landing");
     if (user.classJoined) $(".navbar-home-link").attr("data-pjax", ""); else $(".navbar-home-link").removeAttr("data-pjax");

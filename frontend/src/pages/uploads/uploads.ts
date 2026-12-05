@@ -253,7 +253,7 @@ async function renderUploadList(): Promise<void> {
   newTableContent.children().last().find("td").addClass("border-bottom-0");
 
   // If no uploads match, add an explanation text
-  $("#edit-toggle, #edit-toggle-label").prop("disabled", data.length === 0 || user.permissionLevel === 0);
+  $("#edit-toggle, #edit-toggle-label").prop("disabled", data.length === 0 || !canEditUploads());
   $("#no-uploads-found").toggle(data.length === 0);
   $("#upload-gallery").empty().append(newGalleryContent.children()).toggleClass("d-none", data.length === 0);
   $("#upload-table-body").empty().append(newTableContent.children());
@@ -297,6 +297,7 @@ async function renderUploadRequests(): Promise<void> {
       ul.append(template);
     }
     newContent.append(ul);
+    newContent.find(".upload-request-delete, .upload-request-add").toggle(canEditUploads());
     $("#upload-requests-body").empty().append(newContent.children());
   }
 }
@@ -656,9 +657,14 @@ function updateFilters(ingoreUploadTypes?: boolean): void {
   }
 }
 
+function canEditUploads(): boolean {
+  return user.permissionLevel >= 1 && !user.isDemoVisitor;
+}
+
 function toggleShownButtons(): void {
-  $("#show-add-upload-button").toggle(user.permissionLevel >= 1);
-  $(".upload-edit, .upload-pin, .upload-delete, .dropdown-divider:has(~ .upload-delete)").toggle(user.permissionLevel >= 1);
+  $("#show-add-upload-button, #show-add-upload-request-button").toggle(canEditUploads());
+  $(".upload-edit, .upload-pin, .upload-clone, .upload-delete, .dropdown-divider:has(~ .upload-delete), .upload-failed-delete")
+    .toggle(canEditUploads());
 }
 
 function toggleView(): void {

@@ -15,6 +15,7 @@ import { announceHomeworkRemoval } from "./homework.service.js";
 import { announceEventRemoval } from "./event.service.js";
 import { announceUploadRemoval, deleteUploadRecord, openUploadFile } from "./upload.service.js";
 import { announceClassCodeChange, removeLoggedOutSessions, removeMemberData, rotateClassCode } from "./class.service.js";
+import { isDemoAccount, isDemoClass } from "./demo.service.js";
 import { loadReportTarget } from "./report.service.js";
 import { ROLES } from "../middleware/access.middleware.js";
 import { reporterDecisionMail } from "../utils/moderation.statements.js";
@@ -30,12 +31,14 @@ import {
   unbanAccountTypeParams
 } from "../schemas/moderation.schema.js";
 
-type Report = NonNullable<Awaited<ReturnType<typeof prisma.report.findUnique>>>;
+type Report = Prisma.ReportGetPayload<{ include: { Class: { select: { classCodeHash: true } } } }>;
 type AccountInfo = {
   accountId: number;
   username: string;
   // deleted account cannot be banned
   deleted: boolean;
+  // public login of demo class cannot be banned either
+  isDemo: boolean;
   bannedAt: bigint | null;
 } | null;
 // panel password is shared, so decisions are logged with the panel login they came from
@@ -65,12 +68,17 @@ function allowedActions(report: Report, bannable: number[]): ModerationAction[] 
   if (canBan) actions.push("ban");
   if (canRemove && canBan) actions.push("remove_and_ban");
   // locks out anonymous authors and editors
-  if (report.classId !== null) actions.push("rotate_class_code");
+  if (canRotateClassCode(report)) actions.push("rotate_class_code");
   return actions;
 }
 
+// code of demo class is public and has to stay
+function canRotateClassCode(report: Report): boolean {
+  return report.classId !== null && !isDemoClass(report.Class);
+}
+
 function isBannable(account: AccountInfo): account is NonNullable<AccountInfo> {
-  return account !== null && !account.deleted && account.bannedAt === null;
+  return account !== null && !account.deleted && !account.isDemo && account.bannedAt === null;
 }
 
 function bannableAccountIds(author: AccountInfo, editor: AccountInfo): number[] {
@@ -95,7 +103,7 @@ function describeModerator(moderator: Moderator): string {
 
 // open: 410 when already decided
 async function loadReport(reportId: number, { open = false } = {}): Promise<Report> {
-  const report = await prisma.report.findUnique({ where: { reportId } });
+  const report = await prisma.report.findUnique({ where: { reportId }, include: { Class: { select: { classCodeHash: true } } } });
   if (open && (!report || report.resolvedAt !== null)) {
     throwError("Gone", 410, "Diese Meldung ist bereits bearbeitet oder existiert nicht mehr");
   }
@@ -193,12 +201,15 @@ async function findAccountInfo(accountId: number | null): Promise<AccountInfo> {
   if (accountId === null) {
     return null;
   }
-  const account = await prisma.account.findUnique({ where: { accountId }, select: { username: true, bannedAt: true, deletedAt: true } });
+  const account = await prisma.account.findUnique({
+    where: { accountId },
+    select: { username: true, bannedAt: true, deletedAt: true, JoinedClass: { select: { Class: { select: { classCodeHash: true } } } } }
+  });
   if (!account) {
     return null;
   }
-  const { deletedAt, ...rest } = account;
-  return { accountId, ...rest, deleted: deletedAt !== null };
+  const { username, bannedAt, deletedAt } = account;
+  return { accountId, username, bannedAt, deleted: deletedAt !== null, isDemo: isDemoAccount(account) };
 }
 
 // author and last editor; one lookup when author edited last
@@ -223,7 +234,7 @@ async function assertDecisionAllowed(report: Report, decision: resolveReportType
 
 function rotatesClassCode(report: Report, decision: resolveReportTypeBody): boolean {
   const rotate = decision.action === "rotate_class_code" || ("rotateClassCode" in decision && decision.rotateClassCode === true);
-  return rotate && report.classId !== null;
+  return rotate && canRotateClassCode(report);
 }
 
 // one transaction: a refused or failed step applies nothing, so the decision can be made again
@@ -365,7 +376,13 @@ const moderationService = {
 
     return {
       // reporter's identity and contact stay on server
-      report: { ...report, reporterKey: undefined, reporterContact: undefined, hasReporterContact: report.reporterContact !== null },
+      report: {
+        ...report,
+        Class: undefined,
+        reporterKey: undefined,
+        reporterContact: undefined,
+        hasReporterContact: report.reporterContact !== null
+      },
       current: current?.content ?? null,
       changedSinceReport: current !== null && !isDeepStrictEqual(current.content, report.snapshot),
       author,

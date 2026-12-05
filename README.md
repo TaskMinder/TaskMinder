@@ -30,7 +30,7 @@ You can explore TaskMinder using the demo class in two ways:
    (No account required. Alternatively: click “Join class” on the main page and enter `demo` as the class code.)
 2) Log in with username `demo` and password `demo` (you’ll be in the demo class automatically).
 
-The demo data is read-only, but it provides a quick overview of the main features.
+You can add, edit and delete homework and events; everything is reset every 15 minutes. Files are read-only.
 To set up your own class, log out (Einstellungen → Account) and leave the class (Einstellungen → Schüler:in).
 
 ### Test classes

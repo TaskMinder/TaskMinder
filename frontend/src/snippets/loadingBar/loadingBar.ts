@@ -68,6 +68,14 @@ async function confirmUnsavedChanges(): Promise<boolean> {
   });
 }
 
+async function fetchSite(url: string): Promise<Response> {
+  const res = await fetch(url);
+  if (res.status === 503) {
+    throw new Error("Unavailable");
+  }
+  return res;
+}
+
 export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promise<void> {
   if (await unsavedChanges()) {
     const leave = await confirmUnsavedChanges();
@@ -84,10 +92,12 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
     let toasts;
 
     try {
-      const res = await fetch(url);
+      const res = await fetchSite(url);
 
-      if (res.status === 503) {
-        throw new Error("Unavailable");
+      // needs a full load: bootstrap can be from before the login or ban
+      if (new URL(res.url).pathname === "/banned") {
+        document.location.href = res.url;
+        return;
       }
 
       const doc = await res.text();
@@ -136,6 +146,7 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
 const titleMap = {
   404: "Nicht gefunden",
   about: "Über",
+  banned: "Konto gesperrt",
   events: "Ereignisse",
   homework: "Hausaufgaben",
   join: "Beitreten",

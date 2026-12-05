@@ -206,7 +206,8 @@ async function handleFetch(ev: FetchEvent): Promise<Response> {
 
       try {
         const res = await fetch(req);
-        if (res.ok) await cache.put(req, res.clone());
+        // after redirect (/banned, /join) this is another page
+        if (res.ok && !res.redirected) await cache.put(req, res.clone());
         return res;
       }
       catch {

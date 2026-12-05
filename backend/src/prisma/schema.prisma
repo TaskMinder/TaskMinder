@@ -107,6 +107,9 @@ model Class {
   dsbMobilePassword       String?
   // real name of class to filter in substitution data
   dsbMobileClass          String?
+  // demo class: when its original state was first saved (as DemoItem, may be empty) or its upload dates were last moved;
+  // null for all other classes
+  demoSavedAt             BigInt?
 
   Event                   Event[]
   EventType               EventType[]
@@ -118,6 +121,7 @@ model Class {
   Files                   Upload[]
   UploadRequest           UploadRequest[]
   Report                  Report[]
+  DemoItem                DemoItem[]
 
   @@index([isTestClass, createdAt])
   @@map("class")
@@ -397,4 +401,25 @@ model MailQueue {
 
   @@index([nextAttemptAt])
   @@map("mailQueue")
+}
+
+enum DemoItemType {
+  homework
+  event
+}
+
+// homework or event of demo class, restored every 15 minutes
+model DemoItem {
+  itemType  DemoItemType
+  // homeworkId or eventId
+  itemId    Int
+  classId   Int
+  data      Json
+  // move on with every week
+  savedAt   BigInt
+
+  Class     Class        @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([itemType, itemId])
+  @@map("demoItem")
 }

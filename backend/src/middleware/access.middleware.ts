@@ -202,6 +202,27 @@ export function assertNotBanned(account: BanFields, session: Session & Partial<S
   );
 }
 
+// deleted account counts as not banned, as in getAuth
+export async function isSessionAccountBanned(session: Session & Partial<SessionData>): Promise<boolean> {
+  if (!session.account) {
+    return false;
+  }
+  const account = await prisma.account.findFirst({
+    where: { accountId: session.account.accountId, deletedAt: null },
+    select: { bannedAt: true }
+  });
+  return account !== null && account.bannedAt !== null;
+}
+
+// for pages only: browser would show the 403 of checkAccess as plain text
+export async function redirectBanned(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (await isSessionAccountBanned(req.session)) {
+    delete req.session.classId;
+    return res.redirect(302, "/banned");
+  }
+  next();
+}
+
 // for /join and accounts without class
 export async function assertSessionAccountNotBanned(session: Session & Partial<SessionData>): Promise<void> {
   if (!session.account) {

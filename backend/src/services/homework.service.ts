@@ -21,6 +21,7 @@ import {
   pinHomeworkTypeBody
 } from "../schemas/homework.schema.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
+import { saveDemoHomework } from "./demo.service.js";
 
 // canonical ordering used for both DB queries and the in-memory merge of the
 // shared and personal cache partitions; compareHomework() must mirror this
@@ -141,8 +142,9 @@ const homeworkService = {
     // authorize + resolve owner/team for shared vs personal
     const { accountId, storedTeamId } = await resolveHomeworkScope(isPersonal, teamId, session);
     const creatorAccountId = session.account?.accountId ?? null;
+    let homeworkId: number;
     try {
-      await prisma.homework.create({
+      ({ homeworkId } = await prisma.homework.create({
         data: {
           classId,
           isPinned: false,
@@ -156,7 +158,7 @@ const homeworkService = {
           lastEditorAccountId: creatorAccountId,
           createdAt: BigInt(Date.now())
         }
-      });
+      }));
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientValidationError) {
@@ -175,6 +177,7 @@ const homeworkService = {
     await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), accountId?.toString());
     // send socket update
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
+    await saveDemoHomework(homeworkId, session);
   },
 
   async checkHomework(reqParams: checkHomeworkTypeParams, reqBody: checkHomeworkTypeBody, session: Session & Partial<SessionData>) {
@@ -252,6 +255,7 @@ const homeworkService = {
       }
     });
     await announceHomeworkRemoval(classId, existing.accountId);
+    await saveDemoHomework(homeworkId, session);
   },
 
   // eslint-disable-next-line complexity
@@ -326,6 +330,7 @@ const homeworkService = {
     await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), newAccountId?.toString());
     // send socket update
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
+    await saveDemoHomework(homeworkId, session);
   },
 
   async getHomeworkData(session: Session & Partial<SessionData>) {
@@ -398,6 +403,7 @@ const homeworkService = {
 
     await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), existingHomework.accountId?.toString());
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
+    await saveDemoHomework(homeworkId, session);
   },
 
   async getHomeworkCheckedData(session: Session & Partial<SessionData>) {

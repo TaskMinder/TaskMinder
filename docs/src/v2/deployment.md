@@ -387,7 +387,26 @@ Your TaskMinder server should now be running at:
 
 ---
 
-## 11. Subsequent Updates
+## 11. Demo Class (optional)
+
+The class with the class code `demo` is the demo class, its name does not matter. Every 15 minutes and at every start of the app, its homework and events are restored as its **admins** left them:
+
+- Admins (e.g. an account `demoAdmin`) enter content in the app as in any other class. What they add, edit, pin or delete stays; changes of everyone else are undone. Editing or pinning an item a visitor added or changed keeps it as it is shown.
+- Dates move on by one week every Sunday.
+- Homework is unchecked again for all accounts, also for admins.
+- The account `demo` gets the joined teams of the admin who is in the class the longest.
+- Files can only be changed by admins. Subjects, teams, event types and timetable are not reset, so nobody but admins should be Manager:in.
+- Password, username and class of the account `demo` cannot be changed, and it cannot be deleted or banned.
+
+The first reset after the update saves the class as it is at that moment. Only after that, let visitors edit in Einstellungen → Klasse:
+
+1. Check the log of the app for `Saved ... homework and events as original state of demo class`.
+2. As the admin who is in the class the longest, check your joined teams, the account `demo` gets the same. You were added to those `demo` was in before.
+3. Set the account `demo` and "Standardrolle für alle Nutzer" (also used for visitors without account) to Bearbeiter:in.
+
+---
+
+## 12. Subsequent Updates
 
 This guide covers minor version upgrades.
 For **major version upgrades**, please refer to the relevant migration guides to check for any breaking changes.

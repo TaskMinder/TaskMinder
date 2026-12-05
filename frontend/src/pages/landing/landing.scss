@@ -470,7 +470,7 @@ h3 {
     background: svgs.make-chevron-right($secondary-rgb) 0.6rem 0.3rem / 0.8rem no-repeat, var(--bg);
   }
 
-  @media (hover: hover) {
+  #quotes-caroussel.quotes-animated & {
     display: none;
   }
 
@@ -498,7 +498,7 @@ h3 {
     mask-image: var(--mask);
   }
 
-  @media (hover: none) {
+  #quotes-caroussel:not(.quotes-animated) & {
     scroll-snap-type: x mandatory;
   }
 }
@@ -532,6 +532,10 @@ h3 {
     animation: quotes-move calc(var(--quotes-num) * var(--time-per-quote)) linear infinite;
     animation-delay: calc((1 - var(--quotes-num)) * var(--time-per-quote));
     will-change: transform;
+  }
+
+  .quote-leading-clone {
+    display: none;
   }
 
   #quotes:hover #quotes-track,

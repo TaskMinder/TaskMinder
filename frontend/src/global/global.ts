@@ -62,6 +62,7 @@ export function isValidSite(site: string): boolean {
   return [
     "404",
     "about",
+    "banned",
     "events",
     "homework",
     "join",
@@ -1411,6 +1412,11 @@ async function syncOfflineIdentity(accountId: number | string, classId: number |
   }
 }
 
+// same pages as redirectBanned on the server, which is not asked after a login without page load or for a cached page
+function redirectBanned(): void {
+  if (isSite("join", "main", "homework", "events", "uploads")) document.location.replace("/banned");
+}
+
 // User
 export const user = {
   isAuthed: false as boolean,
@@ -1418,6 +1424,7 @@ export const user = {
   username: "" as string,
   classJoined: null as boolean | null,
   permissionLevel: 0 as number,
+  isDemoVisitor: false as boolean,
   classId: 0 as number,
   accountId: 0 as number,
   changeEvents: 0,
@@ -1436,10 +1443,12 @@ export const user = {
     user.username = json.account?.username ?? "";
     user.classJoined = json.classJoined;
     user.permissionLevel = json.permissionLevel ?? 0;
+    user.isDemoVisitor = (json.isDemoClass ?? false) && user.permissionLevel < 3;
     user.classId = json.classId;
     user.accountId = json.account?.accountId ?? "";
 
     await syncOfflineIdentity(user.accountId, user.classId);
+    if (json.ban) redirectBanned();
 
     user.changeEvents++;
     this._authAwaits.forEach(res => res());

@@ -68,21 +68,33 @@ function setupQuotes(): void {
   const track = document.getElementById("quotes-track")!;
   const quotes = [...track.children];
   const num = quotes.length;
+  const caroussel = document.getElementById("quotes-caroussel")!;
   track.append(...quotes.map(q => q.cloneNode(true)));
+  // Leading clones let manual scrolling loop backwards; hidden while animated
+  track.prepend(...quotes.slice(-2).map(q => {
+    const clone = q.cloneNode(true) as Element;
+    clone.classList.add("quote-leading-clone");
+    return clone;
+  }));
+  container.style.setProperty("--quotes-num", num.toString());
 
-  if (window.matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) {
-    container.style.setProperty("--quotes-num", num.toString());
-    document.getElementById("quotes-caroussel")!.classList.add("quotes-animated");
-    // Focusing link in hidden quote scrolls to it, which would shift animation
-    container.addEventListener("focusout", () => container.scrollLeft = 0);
-    return;
-  }
-
-  track.prepend(...quotes.slice(-2).map(q => q.cloneNode(true)));
   const getStep = (): number => quotes[0].getBoundingClientRect().width + 16;
+  // Phone-sized screens get a static, swipeable carousel instead of the animation
+  const animatedQuery = window.matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference) and (min-width: 801px)");
+  const applyMode = (): void => {
+    caroussel.classList.toggle("quotes-animated", animatedQuery.matches);
+    container.scrollLeft = animatedQuery.matches ? 0 : getStep();
+  };
+  applyMode();
+  animatedQuery.addEventListener("change", applyMode);
 
-  container.scrollLeft = getStep();
+  // Focusing link in hidden quote scrolls to it, which would shift animation
+  container.addEventListener("focusout", () => {
+    if (animatedQuery.matches) container.scrollLeft = 0;
+  });
+
   container.addEventListener("scroll", () => {
+    if (animatedQuery.matches) return;
     const step = getStep();
     if (container.scrollLeft < 1) {
       container.scrollLeft += num * step;

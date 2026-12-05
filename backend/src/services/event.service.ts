@@ -27,6 +27,7 @@ import {
   pinEventTypeBody
 } from "../schemas/event.schema.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
+import { saveDemoEvent } from "./demo.service.js";
 
 const inFlightStyleBuild = new Map<number, Promise<string>>();
 
@@ -218,6 +219,7 @@ export const eventService = {
 
     await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existingEvent.accountId?.toString());
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
   async addEvent(
@@ -236,8 +238,9 @@ export const eventService = {
     // authorize + resolve owner/team for shared vs personal
     const { accountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
     const creatorAccountId = session.account?.accountId ?? null;
+    let eventId: number;
     try {
-      await prisma.event.create({
+      ({ eventId } = await prisma.event.create({
         data: {
           eventTypeId: eventTypeId,
           classId,
@@ -253,7 +256,7 @@ export const eventService = {
           lastEditorAccountId: creatorAccountId,
           createdAt: BigInt(Date.now())
         }
-      });
+      }));
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientValidationError) {
@@ -272,6 +275,7 @@ export const eventService = {
     await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), accountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
   // eslint-disable-next-line complexity
@@ -350,6 +354,7 @@ export const eventService = {
     await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), newAccountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
   async deleteEvent(reqParams: deleteEventTypeParams, session: Session & Partial<SessionData>) {
@@ -377,6 +382,7 @@ export const eventService = {
       }
     });
     await announceEventRemoval(classId, existing.accountId);
+    await saveDemoEvent(eventId, session);
   },
 
   async getEventTypeData(session: Session & Partial<SessionData>) {
