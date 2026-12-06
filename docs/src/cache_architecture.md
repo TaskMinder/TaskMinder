@@ -11,7 +11,6 @@ TaskMinder uses one Redis instance (`redisClient`). Connection, key prefixes and
 | `mod_sess:<sid>`                            | Moderation session: login end, CSRF token (JSON)     | Cookie expiry, 3 hours                           | `RedisStore`        |
 | `class_sessions:<classId>`                  | Set of the session keys of a class                   | At least the longer of session TTL and 30 days   | `RedisStore`        |
 | `file_processing_queue`                     | List of jobs (JSON)                                  | None                                             | `QUEUE_KEYS`        |
-| `report_mail:<hash(email)>`                 | Rate limit counter                                   | 1 day                                            | `report.service.ts` |
 
 ---
 
@@ -32,9 +31,8 @@ A hit returns the cached value. A miss queries the database, writes the result w
 
 **Authors** (homework, events, uploads):
 
-- A global `omit` in `config/prisma.ts` leaves `authorAccountId` (homework, events) and `lastEditorAccountId` (all three) out of every query, so the ids are never cached or returned. Only queries that `select` them (reports) read them.
-- The lists hold usernames instead: `authorName` and `lastEditorName` (homework, events), `accountName` (uploader of the current files) and `lastEditorName` (uploads). They are `null` after an anonymous create or edit and for accounts that left, were kicked, banned or deleted (`utils/author.names.ts`).
-- When a member is renamed, leaves, is kicked, banned or deleted, `invalidateAuthorNames` deletes the upload, homework and event keys (shared and the account's personal ones). A member who joins again is named again after the next refresh.
+- The lists hold account ids: `authorAccountId` and `lastEditorAccountId` (homework, events), `accountId` (uploader of the current files) and `lastEditorAccountId` (uploads), `null` after an anonymous create or edit. Clients look the username up in the class member list, so accounts that left, were kicked, banned or deleted stay unnamed, and a member who joins again is named again on homework and events.
+- Ids never change, so a rename only emits `updateMembers` and leaves every key as it is. The upload key is deleted when a member leaves, is kicked, banned or deleted, as their uploads lose their uploader (`accountId` becomes `null`).
 
 No list says whether an item has an open report; only the moderation panel shows reports.
 
@@ -81,8 +79,7 @@ Accounts are not cached: every request reads the account by primary key, so dele
 
 **Rate limits**
 
-- **Per email address** (Redis): 3 reports a day, then 429; the report can still be sent without an address. Fixed window, `INCR` and `EXPIRE <window> NX` in one `MULTI`, so a crash cannot leave a counter without expiry. Refused requests count too. The address is hashed in the key.
-- **`POST /api/reports`** (in memory, `express-rate-limit`): 5 per minute and 20 per day per reporter (account or session), and 60 per minute per IP against new anonymous sessions. The daily limit keeps one reporter from using up the daily mail quota.
+- **`POST /api/reports`** (in memory, `express-rate-limit`): 20 a day per IP, not per reporter, as a new anonymous session only takes a join. This caps the receipt mails one IP can cause. Per email address 3 filed reports a day (only `201` counts), then 429; the report can still be sent without an address. Invalid requests do not count.
 - **`POST /api/feedback`** (in memory): 5 a day per account or session, 20 a day per IP and 50 a day in total, as feedback shares the daily mail quota with the mails owed to reporters. Invalid requests do not count.
 
 **No locks** (Postgres)
@@ -94,6 +91,5 @@ Accounts are not cached: every request reads the account by primary key, so dele
 **Mail queue** (Postgres)
 
 - Receipts and decision mails to reporters are stored in `mailQueue` in the same transaction as the report or decision. `processMailQueue` sends them every minute and right after queueing, and skips a run while another is still sending (in-process flag, one server process).
-- Feedback is queued as a mail to the operator and stored nowhere else.
-- A failed mail (Brevo error, also the daily quota of the free plan) is tried again an hour later and dropped with an error log once it has failed for 7 days.
-- The operator digest (hourly, only if reports came in during the last full hour) is sent directly and only logged when it fails.
+- Feedback and the operator digest (hourly, only if reports came in during the last full hour) are queued as mails to the operator; feedback is stored nowhere else.
+- A failed mail (Brevo error, also the daily quota of the free plan) is tried again an hour later and dropped with an error log once it has failed for 7 days. A mail Brevo refuses with `400` (e.g. an invalid address) is dropped with an error log right away; `401`/`403`, `402`/`429`, `5xx` and network errors are retried.

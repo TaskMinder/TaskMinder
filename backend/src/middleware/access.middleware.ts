@@ -70,19 +70,21 @@ async function checkAccountAccess(req: Request, allowBanned: boolean): Promise<v
       "Account not found. You have been logged out"
     );
   }
-  // logout and account deletion stay open to banned account
-  if (allowBanned && account.bannedAt !== null) {
-    delete req.session.classId;
-    return;
+  if (account.bannedAt !== null) {
+    // logout and account deletion stay open to banned account
+    if (allowBanned) {
+      delete req.session.classId;
+      return;
+    }
+    throwBanned(account, req.session);
   }
-  assertNotBanned(account, req.session);
 }
 
 // the panel shows its login form on 401
 function checkModeratorAccess(req: Request): void {
   if (!req.session.moderatorUntil || req.session.moderatorUntil < Date.now()) {
     delete req.session.moderatorUntil;
-    throwError("Unauthorized", 401, "Nicht angemeldet oder Anmeldung abgelaufen");
+    throwError("Unauthorized", 401, "Not logged in or login expired");
   }
 }
 
@@ -151,7 +153,7 @@ export async function assertPermissionLevel(
 
     if (!joined) {
       // a ban removes the account from its class: 403 with statement of reasons, login stays
-      await assertSessionAccountNotBanned(session);
+      await assertNotBanned(session);
       // session is stale or tampered
       delete session.account;
       delete session.classId;
@@ -190,49 +192,35 @@ export async function assertPermissionLevel(
 }
 
 // banned account keeps login but no class, so it cannot stay on as anonymous member after logout
-export function assertNotBanned(account: BanFields, session: Session & Partial<SessionData>): void {
-  if (account.bannedAt === null) {
-    return;
-  }
+function throwBanned(ban: BanFields, session: Session & Partial<SessionData>): never {
   delete session.classId;
-  throwError(
-    "Forbidden",
-    403,
-    banStatement({ bannedAt: Number(account.bannedAt), banGround: account.banGround, banReason: account.banReason })
-  );
+  throwError("Forbidden", 403, banStatement({ bannedAt: Number(ban.bannedAt), banGround: ban.banGround, banReason: ban.banReason }));
 }
 
-// deleted account counts as not banned, as in getAuth
-export async function isSessionAccountBanned(session: Session & Partial<SessionData>): Promise<boolean> {
+// ban of the session's account; null when logged out or not banned. Deleted account counts as not banned, as in getAuth
+export async function findSessionBan(session: Session & Partial<SessionData>): Promise<BanFields | null> {
   if (!session.account) {
-    return false;
+    return null;
   }
-  const account = await prisma.account.findFirst({
-    where: { accountId: session.account.accountId, deletedAt: null },
-    select: { bannedAt: true }
+  return await prisma.account.findFirst({
+    where: { accountId: session.account.accountId, deletedAt: null, bannedAt: { not: null } },
+    select: { bannedAt: true, banGround: true, banReason: true }
   });
-  return account !== null && account.bannedAt !== null;
+}
+
+// for /join and accounts without class: 403 with statement of reasons
+export async function assertNotBanned(session: Session & Partial<SessionData>): Promise<void> {
+  const ban = await findSessionBan(session);
+  if (ban !== null) {
+    throwBanned(ban, session);
+  }
 }
 
 // for pages only: browser would show the 403 of checkAccess as plain text
 export async function redirectBanned(req: Request, res: Response, next: NextFunction): Promise<void> {
-  if (await isSessionAccountBanned(req.session)) {
+  if (await findSessionBan(req.session) !== null) {
     delete req.session.classId;
     return res.redirect(302, "/banned");
   }
   next();
-}
-
-// for /join and accounts without class
-export async function assertSessionAccountNotBanned(session: Session & Partial<SessionData>): Promise<void> {
-  if (!session.account) {
-    return;
-  }
-  const account = await prisma.account.findUnique({
-    where: { accountId: session.account.accountId },
-    select: { bannedAt: true, banGround: true, banReason: true }
-  });
-  if (account) {
-    assertNotBanned(account, session);
-  }
 }

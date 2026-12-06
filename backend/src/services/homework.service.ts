@@ -5,7 +5,6 @@ import { PERSONAL_TEAM_ID } from "../config/constants.js";
 import { isValidTeamId, isValidSubjectId, dateChecker } from "../utils/validate.functions.js";
 import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { updateCacheData, invalidateCache } from "../config/redis.js";
-import { AUTHOR_NAME, withAuthorNames } from "../utils/author.names.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
 import { RequestError } from "../@types/requestError.js";
@@ -74,12 +73,10 @@ async function fetchHomeworkPartition(
 
   const rows = await prisma.homework.findMany({
     where,
-    orderBy: HOMEWORK_ORDER_BY,
-    include: { Author: AUTHOR_NAME, LastEditor: AUTHOR_NAME }
+    orderBy: HOMEWORK_ORDER_BY
   });
-  const data = rows.map(withAuthorNames);
-  await updateCacheData(data, cacheKey);
-  return JSON.parse(JSON.stringify(data, BigIntreplacer));
+  await updateCacheData(rows, cacheKey);
+  return JSON.parse(JSON.stringify(rows, BigIntreplacer));
 }
 
 // resolve owner + team scope for a create/edit and authorize accordingly:

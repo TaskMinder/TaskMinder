@@ -3,8 +3,7 @@ import { prisma } from "../config/prisma.js";
 import { ALL_TEAMS, OTHER_SUBJECT } from "../config/constants.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import { ReportTargetType } from "../prisma/generated/prisma/enums.js";
-import { MODERATION_URL, SUPPORT_EMAIL, sendMail } from "../config/mail.js";
-import { redisClient } from "../config/redis.js";
+import { MODERATION_URL, SUPPORT_EMAIL } from "../config/mail.js";
 import logger from "../config/logger.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import { throwError, BigIntreplacer } from "../utils/common.functions.js";
@@ -12,10 +11,7 @@ import { processMailQueue, queueMails } from "../utils/mail.queue.js";
 import { reporterReceiptMail } from "../utils/moderation.statements.js";
 import { createReportTypeBody } from "../schemas/report.schema.js";
 
-const DAY_SECONDS = 24 * 60 * 60;
 const HOUR_MS = 60 * 60 * 1000;
-// reporters can type in any address: few mails per address and day, so no mail bombing of others
-const REPORTS_PER_CONTACT_PER_DAY = 3;
 
 type ReportTarget = {
   targetAccountId: number | null;
@@ -194,11 +190,6 @@ export async function loadReportTarget(targetType: ReportTargetType, targetId: n
   }
 }
 
-async function underLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
-  const [count] = await redisClient.multi().incr(key).expire(key, windowSeconds, "NX").exec();
-  return Number(count) <= limit;
-}
-
 // hourly operator mail, only when reports came in during the last full hour (at most 24 a day);
 // no user content in the mail, the panel shows it
 export async function sendOpenReportDigest(): Promise<void> {
@@ -211,14 +202,16 @@ export async function sendOpenReportDigest(): Promise<void> {
       return;
     }
     const openReports = await prisma.report.count({ where: { resolvedAt: null } });
-    await sendMail({
-      to: SUPPORT_EMAIL,
+    // queued like feedback, so a failed send is retried
+    await queueMails(prisma, [{
+      recipient: SUPPORT_EMAIL,
       subject: `TaskMinder: ${newReports} new report(s), ${openReports} open`,
       text: `Panel: ${MODERATION_URL}`
-    });
+    }]);
+    void processMailQueue();
   }
   catch (error) {
-    logger.error(`Failed to send the open report digest: ${error}`);
+    logger.error(`Failed to queue the open report digest: ${error}`);
   }
 }
 
@@ -230,11 +223,6 @@ async function fileReport(
 ): Promise<boolean> {
   const { targetType, targetId, category, description, contactEmail } = report;
   const classId = parseInt(session.classId!, 10);
-  const contactKey = contactEmail === undefined ? null : `report_mail:${encryptionManager.hash(contactEmail.toLowerCase())}`;
-  // over cap the reporter gets no receipt: refused, so it can be sent without email
-  if (contactKey !== null && !await underLimit(contactKey, REPORTS_PER_CONTACT_PER_DAY, DAY_SECONDS)) {
-    throwError("Too Many Requests", 429, "Too many reports with this email address today. Send it without email address or try again tomorrow");
-  }
   const reporterContact = contactEmail === undefined ? null : encryptionManager.encrypt(contactEmail);
   const createdAt = Date.now();
   try {
@@ -262,10 +250,6 @@ async function fileReport(
     });
   }
   catch (error) {
-    // only filed reports use up the address's slots
-    if (contactKey !== null) {
-      await redisClient.decr(contactKey);
-    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return false;
     }
@@ -278,7 +262,8 @@ async function fileReport(
 
 const reportService = {
   async createReport(reqBody: createReportTypeBody, session: Session & Partial<SessionData>) {
-    const target = await loadReportTarget(reqBody.targetType, reqBody.targetId, parseInt(session.classId!, 10));
+    const classId = parseInt(session.classId!, 10);
+    const target = await loadReportTarget(reqBody.targetType, reqBody.targetId, classId);
     // only its owner sees a personal item
     if (!target || target.personal) {
       throwError("Not Found", 404, "Report target not found in this class");

@@ -19,6 +19,9 @@ const WEEK_MS = 7 * DAY_MS;
 // 1970-01-04, weeks start on Sunday 00:00 UTC
 const FIRST_SUNDAY = 3 * DAY_MS;
 
+// set by every reset (also at start, before server listens); null without demo class
+let demoClassId: number | null = null;
+
 type Authors = { authorAccountId: number | null; lastEditorAccountId: number | null };
 
 type SavedHomework = Authors & {
@@ -92,6 +95,7 @@ async function findDemoClass(): Promise<DemoClass | null> {
       }
     }
   });
+  demoClassId = demoClass?.classId ?? null;
   if (!demoClass) {
     return null;
   }
@@ -196,22 +200,35 @@ async function replaceItem(itemType: DemoItem["itemType"], itemId: number, curre
   ]);
 }
 
-// call after homework was added, edited, pinned or deleted; does nothing unless by admin of demo class
-export async function saveDemoHomework(homeworkId: number, session: Session & Partial<SessionData>): Promise<void> {
-  if (!await isDemoAdmin(session)) {
+// never throws: item is already saved for the class, a failed copy only means the next reset undoes the change
+async function saveDemoItem(
+  itemType: DemoItem["itemType"],
+  itemId: number,
+  session: Session & Partial<SessionData>,
+  current: (classId: number, itemId: number) => Promise<NewDemoItem[]>
+): Promise<void> {
+  // no query for other classes
+  if (demoClassId === null || session.classId !== demoClassId.toString()) {
     return;
   }
-  const classId = parseInt(session.classId!, 10);
-  await replaceItem("homework", homeworkId, await currentHomework(classId, homeworkId));
+  try {
+    if (await isDemoAdmin(session)) {
+      await replaceItem(itemType, itemId, await current(demoClassId, itemId));
+    }
+  }
+  catch (error) {
+    logger.error(`Saving ${itemType} ${itemId} of demo class failed, next reset undoes the change: ${error}`);
+  }
+}
+
+// call after homework was added, edited, pinned or deleted; does nothing unless by admin of demo class
+export async function saveDemoHomework(homeworkId: number, session: Session & Partial<SessionData>): Promise<void> {
+  await saveDemoItem("homework", homeworkId, session, currentHomework);
 }
 
 // call after event was added, edited, pinned or deleted; does nothing unless by admin of demo class
 export async function saveDemoEvent(eventId: number, session: Session & Partial<SessionData>): Promise<void> {
-  if (!await isDemoAdmin(session)) {
-    return;
-  }
-  const classId = parseInt(session.classId!, 10);
-  await replaceItem("event", eventId, await currentEvents(classId, eventId));
+  await saveDemoItem("event", eventId, session, currentEvents);
 }
 
 // ---------- Undo what visitors changed ----------

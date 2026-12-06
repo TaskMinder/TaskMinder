@@ -1,7 +1,6 @@
 import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
 import { SUPPORT_EMAIL } from "../config/mail.js";
-import { encryptionManager } from "../utils/encryption.manager.js";
 import { processMailQueue, queueMails } from "../utils/mail.queue.js";
 import { createFeedbackTypeBody } from "../schemas/feedback.schema.js";
 
@@ -30,7 +29,8 @@ const feedbackService = {
       description
     ].join("\n");
     await queueMails(prisma, [{
-      recipient: encryptionManager.encrypt(SUPPORT_EMAIL),
+      // operator address, not personal data
+      recipient: SUPPORT_EMAIL,
       subject: `[${TYPE_LABELS[type]}] ${title}`,
       text
     }]);

@@ -9,7 +9,6 @@ import { redisStore } from "../config/redis.js";
 import fs from "fs/promises";
 import path from "path";
 import { FINAL_UPLOADS_DIR } from "../config/upload.js";
-import { invalidateAuthorNames } from "../utils/author.names.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import {
   changeClassCodeTypeParams,
@@ -31,7 +30,7 @@ import {
   upgradeTestClassTypeParams
 } from "../schemas/class.schema.js";
 import socketIO, { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
-import { assertSessionAccountNotBanned } from "../middleware/access.middleware.js";
+import { assertNotBanned } from "../middleware/access.middleware.js";
 
 // session-free internals, shared by the class settings endpoints and moderation
 
@@ -247,7 +246,7 @@ const classService = {
     if (session.classId) {
       throwError("Bad Request", 400, "Already in a class");
     }
-    await assertSessionAccountNotBanned(session);
+    await assertNotBanned(session);
     // try to find class by hash
     const classCodeHash = encryptionManager.hash(classCode);
     const targetClass = await prisma.class.findUnique({
@@ -352,8 +351,8 @@ const classService = {
         // delete joinedTeams, homeworkCheck and set relevant upload author to null
         await removeMemberData(tx, session.account!.accountId, classId);
       });
-      // cached homework, events and uploads still name the former member
-      await invalidateAuthorNames(classId, [session.account.accountId]);
+      // removeMemberData cleared the uploader of their uploads
+      await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
       logger.info(`User ${session.account.accountId} left class: ${classId}`);
       emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS);
     };
@@ -560,8 +559,8 @@ const classService = {
       }
     });
 
-    // cached homework, events and uploads still name the kicked members
-    await invalidateAuthorNames(classId, [...kickedAccountIds]);
+    // removeMemberData cleared the uploader of their uploads
+    await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString());
 
     // Destroy sessions of kicked members
     try {

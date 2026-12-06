@@ -9,7 +9,8 @@ import {
   loginAccountTypeBody,
   registerAccountTypeBody
 } from "../schemas/account.schema.js";
-import { invalidateAuthorNames } from "../utils/author.names.js";
+import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
+import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { banStatement } from "../utils/moderation.statements.js";
 import { throwError } from "../utils/common.functions.js";
 import { isDemoClass } from "./demo.service.js";
@@ -299,7 +300,7 @@ export default {
       });
     });
     if (joinedClassAccount){
-      await invalidateAuthorNames(joinedClassAccount.classId, [accountId]);
+      await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, joinedClassAccount.classId.toString());
     }
     delete session.account;
   },
@@ -341,14 +342,14 @@ export default {
       }
     });
 
-    // update homework, event and upload caches too, as names have to be refetched if user in a class
+    // lists only hold account ids: class reloads its member list to show the new name
     const joinedClassAccount = await prisma.joinedClass.findUnique({
       where: {
         accountId: session.account!.accountId
       }
     });
     if (joinedClassAccount){
-      await invalidateAuthorNames(joinedClassAccount.classId, [session.account!.accountId]);
+      emitSocketToClass(joinedClassAccount.classId, SOCKET_EVENTS.MEMBERS);
     }
 
     session.account = { username: newUsername, accountId: session.account!.accountId };

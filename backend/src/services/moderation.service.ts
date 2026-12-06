@@ -6,7 +6,7 @@ import { envConfig } from "../config/env.js";
 import logger from "../config/logger.js";
 import { disconnectAccountSockets, emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { destroySession, MODERATOR_SESSION_MS, regenerateSession } from "../config/session.js";
-import { invalidateAuthorNames } from "../utils/author.names.js";
+import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import { throwError } from "../utils/common.functions.js";
 import { processMailQueue, queueMails } from "../utils/mail.queue.js";
@@ -46,7 +46,7 @@ export type Moderator = { ip: string | undefined; sessionId: string };
 // runs after commit: caches and sockets
 type AnnounceRemoval = () => Promise<void>;
 // class the banned account was removed from; promotedAccountId: new admin, null when none was needed or possible
-type ClassRemoval = { classId: number; bannedAccountId: number; promotedAccountId: number | null };
+type ClassRemoval = { classId: number; promotedAccountId: number | null };
 type AppliedDecision = {
   // null when nothing was removed (also when content was already gone)
   announceRemoval: AnnounceRemoval | null;
@@ -105,10 +105,10 @@ function describeModerator(moderator: Moderator): string {
 async function loadReport(reportId: number, { open = false } = {}): Promise<Report> {
   const report = await prisma.report.findUnique({ where: { reportId }, include: { Class: { select: { classCodeHash: true } } } });
   if (open && (!report || report.resolvedAt !== null)) {
-    throwError("Gone", 410, "Diese Meldung ist bereits bearbeitet oder existiert nicht mehr");
+    throwError("Gone", 410, "This report is already resolved or no longer exists");
   }
   if (!report) {
-    throwError("Not Found", 404, "Diese Meldung existiert nicht oder wurde nach Ablauf der Aufbewahrungsfrist gelöscht");
+    throwError("Not Found", 404, "This report does not exist or was deleted after its retention period");
   }
   return report;
 }
@@ -185,7 +185,7 @@ async function banAccount(tx: Db, accountId: number, ground: DecisionGround, rea
     data: { bannedAt: BigInt(bannedAt), banGround: ground, banReason: reason }
   });
   if (banned.count === 0) {
-    throwError("Conflict", 409, "Dieses Konto ist bereits gesperrt");
+    throwError("Conflict", 409, "This account is already banned");
   }
   const membership = await tx.joinedClass.findUnique({ where: { accountId }, select: { classId: true } });
   if (membership === null) {
@@ -194,7 +194,7 @@ async function banAccount(tx: Db, accountId: number, ground: DecisionGround, rea
   const { classId } = membership;
   await tx.joinedClass.delete({ where: { accountId } });
   await removeMemberData(tx, accountId, classId);
-  return { classId, bannedAccountId: accountId, promotedAccountId: await promoteAdminIfMissing(tx, classId) };
+  return { classId, promotedAccountId: await promoteAdminIfMissing(tx, classId) };
 }
 
 async function findAccountInfo(accountId: number | null): Promise<AccountInfo> {
@@ -222,12 +222,12 @@ async function findReportAccounts(report: Report): Promise<[AccountInfo, Account
 async function assertDecisionAllowed(report: Report, decision: resolveReportTypeBody): Promise<void> {
   const bannable = bannableAccountIds(...await findReportAccounts(report));
   if (!allowedActions(report, bannable).includes(decision.action)) {
-    throwError("Bad Request", 400, "Maßnahme für diese Meldung nicht erlaubt");
+    throwError("Bad Request", 400, "Action not allowed for this report");
   }
   if (isBanDecision(decision)) {
     const banAccountId = banAccountIdOf(report, decision.banTarget);
     if (banAccountId === null || !bannable.includes(banAccountId)) {
-      throwError("Bad Request", 400, "Dieses Konto kann nicht gesperrt werden: Es fehlt oder ist bereits gesperrt");
+      throwError("Bad Request", 400, "This account cannot be banned: it is missing or already banned");
     }
   }
 }
@@ -244,7 +244,7 @@ async function applyDecision(tx: Db, report: Report, decision: resolveReportType
   // first, so a second decision on this report (double click) waits here and then changes nothing
   const claimed = await claimReports(tx, sameTargetFilter(report), { ...resolution, action: decision.action });
   if (!claimed.some(claimedReport => claimedReport.reportId === report.reportId)) {
-    throwError("Gone", 410, "Diese Meldung ist bereits bearbeitet oder existiert nicht mehr");
+    throwError("Gone", 410, "This report is already resolved or no longer exists");
   }
 
   let classRemoval: ClassRemoval | null = null;
@@ -291,9 +291,9 @@ async function announceDecision(report: Report, decision: resolveReportTypeBody,
   }
   const { classRemoval } = applied;
   if (classRemoval !== null) {
-    const { classId, bannedAccountId, promotedAccountId } = classRemoval;
-    // cached homework, events and uploads still name the banned account
-    steps.push(() => invalidateAuthorNames(classId, [bannedAccountId]));
+    const { classId, promotedAccountId } = classRemoval;
+    // removeMemberData cleared the uploader of its uploads
+    steps.push(() => invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, classId.toString()));
     steps.push(() => emitSocketToClass(classId, SOCKET_EVENTS.MEMBERS));
     steps.push(() => emitSocketToClass(classId, SOCKET_EVENTS.UPLOADS));
     const promoted = promotedAccountId === null ? "" : `, account ${promotedAccountId} was made admin`;
@@ -322,7 +322,7 @@ const moderationService = {
       Buffer.from(encryptionManager.hash(expected), "utf8")
     );
     if (!isPasswordValid) {
-      throwError("Unauthorized", 401, "Falsches Passwort");
+      throwError("Unauthorized", 401, "Wrong password");
     }
     // new session id and CSRF token on login
     await regenerateSession(req);
@@ -399,7 +399,7 @@ const moderationService = {
     const { id: reportId, fileId } = reqParams;
     const report = await loadReport(reportId);
     if (report.targetType !== "upload" || report.classId === null) {
-      throwError("Not Found", 404, "Zu dieser Meldung gibt es keine Dateien");
+      throwError("Not Found", 404, "This report has no files");
     }
     return await openUploadFile(fileId, { classId: report.classId, uploadId: report.targetId }, "attachment");
   },
@@ -423,7 +423,7 @@ const moderationService = {
       data: { bannedAt: null, banGround: null, banReason: null }
     });
     if (unbanned.count === 0) {
-      throwError("Not Found", 404, "Gesperrtes Konto nicht gefunden");
+      throwError("Not Found", 404, "Banned account not found");
     }
     logger.info(`account ${accountId} was unbanned ${describeModerator(moderator)}`);
   }

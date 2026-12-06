@@ -20,7 +20,6 @@ import {
 } from "../schemas/upload.schema.js";
 import { removeTempFiles } from "../utils/upload.cleanup.js";
 import { queueJob, QUEUE_KEYS, generateCacheKey, CACHE_KEY_PREFIXES, redisClient } from "../config/redis.js";
-import { AUTHOR_NAME, visibleName } from "../utils/author.names.js";
 import { isValidTeamId } from "../utils/validate.functions.js";
 import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
@@ -40,8 +39,6 @@ const normalizeMimeType = (mimeType: string): string => MIME_CANONICAL_ALIASES[m
 // Helper function to map upload data
 const mapUploadData = (uploads: Awaited<ReturnType<typeof prisma.upload.findMany<{
   include: {
-    Account: { select: { username: true } };
-    LastEditor: typeof AUTHOR_NAME;
     Files: { select: { fileMetaDataId: true, mimeType: true, size: true, createdAt: true } };
   };
   // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
@@ -56,8 +53,8 @@ const mapUploadData = (uploads: Awaited<ReturnType<typeof prisma.upload.findMany
     status: upload.status,
     errorReason: upload.errorReason,
     // uploader of the current files
-    accountName: upload.Account?.username ?? null,
-    lastEditorName: visibleName(upload.LastEditor, upload.classId),
+    accountId: upload.accountId,
+    lastEditorAccountId: upload.lastEditorAccountId,
     filesCount: upload.Files.length,
     createdAt: upload.createdAt,
     files: upload.Files.map(f => ({
@@ -317,11 +314,9 @@ const uploadService = {
       }
     };
 
-    // include names of uploader and last editor and Files (except storedFileName) in metadata fetch too
+    // include Files (except storedFileName) in metadata fetch too
     // omit storedFileName due to security risk (internal server detail)
     const include = {
-      Account: { select: { username: true } },
-      LastEditor: AUTHOR_NAME,
       Files: { select: { fileMetaDataId: true, mimeType: true, size: true, createdAt: true } }
     } as const;
 

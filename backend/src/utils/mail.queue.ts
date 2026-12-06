@@ -1,12 +1,12 @@
 import { Db, prisma } from "../config/prisma.js";
-import { sendMail } from "../config/mail.js";
+import { MailRejectedError, sendMail } from "../config/mail.js";
 import logger from "../config/logger.js";
 import { encryptionManager } from "./encryption.manager.js";
 
 // mails reporters are owed (DSA Art. 16(4), (5)), queued in the transaction that makes them due,
 // and feedback to the operator
 type QueuedMail = {
-  // encrypted with encryption manager (reporterContact as stored)
+  // reporter: encrypted with encryption manager (reporterContact as stored); operator (feedback): plain text
   recipient: string;
   subject: string;
   text: string;
@@ -28,12 +28,14 @@ export async function queueMails(db: Db, mails: QueuedMail[]): Promise<void> {
   await db.mailQueue.createMany({ data: mails.map(mail => ({ ...mail, nextAttemptAt: now, createdAt: now })) });
 }
 
-// retried in an hour, dropped after failing for a week
+// retried in an hour; dropped when Brevo never takes it (400, e.g. invalid address) or after failing for a week.
+// 401/403 (config), 402/429 (quota), 5xx and network errors can pass later
 async function reschedule(mail: MailQueueEntry, error: unknown): Promise<void> {
   const now = Date.now();
-  if (now - Number(mail.createdAt) > GIVE_UP_AFTER_MS) {
+  const rejected = error instanceof MailRejectedError && error.status === 400;
+  if (rejected || now - Number(mail.createdAt) > GIVE_UP_AFTER_MS) {
     await prisma.mailQueue.delete({ where: { mailId: mail.mailId } });
-    logger.error(`Mail "${mail.subject}" dropped after failing for a week: ${error}`);
+    logger.error(`Mail "${mail.subject}" dropped ${rejected ? "as Brevo rejects it" : "after failing for a week"}: ${error}`);
     return;
   }
   const nextAttemptAt = now + RETRY_MS;
@@ -43,6 +45,7 @@ async function reschedule(mail: MailQueueEntry, error: unknown): Promise<void> {
 
 async function sendQueuedMail(mail: MailQueueEntry): Promise<void> {
   try {
+    // decrypt() returns unencrypted operator address as it is
     await sendMail({ to: encryptionManager.decrypt(mail.recipient), subject: mail.subject, text: mail.text });
   }
   catch (error) {

@@ -25,7 +25,7 @@ model Account {
   // personal (account-scoped) homework and events; null accountId on these models means shared
   Homework      Homework[]
   Event         Event[]
-  // authorship of shared and personal items; API only returns names of current class members, never ids
+  // authorship of shared and personal items; API returns the ids, clients name current class members
   AuthoredHomework   Homework[] @relation("HomeworkAuthor")
   EditedHomework     Homework[] @relation("HomeworkEditor")
   AuthoredEvents     Event[]    @relation("EventAuthor")
@@ -361,7 +361,7 @@ model Report {
   editorAccountId   Int?
   // "account:<id>" or "session:<hash of the session id>", used for dedupe; null once resolved and for classes
   // FIXME: report_open_reporter_target_key partial unique index (reporterKey, targetType, targetId) for
-  // open reports; manual migration in: add_moderation 20261124 (like account_username_unique_active_key)
+  // open reports
   reporterKey       String?
   // optional email, encrypted with encryption manager
   reporterContact   String?
@@ -392,7 +392,8 @@ model Report {
 // reporter mails (DSA Art. 16(4), (5)), deleted once sent
 model MailQueue {
   mailId          Int     @id @default(autoincrement())
-  // encrypted with encryption manager
+  // reporter: encrypted with encryption manager
+  // operator: (feedback): plain text
   recipient       String
   subject         String
   text            String

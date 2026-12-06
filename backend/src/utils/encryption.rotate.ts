@@ -52,7 +52,7 @@ async function rotateClassCodes(tx: Db): Promise<{ updated: number; unreadableCl
   return { updated, unreadableClassIds };
 }
 
-// reporter contacts and queued mail recipients; unreadable ones are removed
+// reporter contacts and queued mails to reporters; unreadable ones are removed
 async function rotateModerationContacts(tx: Db): Promise<{ updated: number; removed: number }> {
   let updated = 0;
   let removed = 0;
@@ -72,7 +72,9 @@ async function rotateModerationContacts(tx: Db): Promise<{ updated: number; remo
     if (readable === null) removed += 1;
     else updated += 1;
   }
-  const mails = await tx.mailQueue.findMany({ select: { mailId: true, recipient: true } });
+  // operator address (feedback) is stored unencrypted and stays so
+  const mails = (await tx.mailQueue.findMany({ select: { mailId: true, recipient: true } }))
+    .filter(mail => encryptionManager.isEncrypted(mail.recipient));
   for (const { mailId, recipient } of mails) {
     const readable = tryReadForRotation(recipient);
     if (readable?.underPrimary) {

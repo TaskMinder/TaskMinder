@@ -13,7 +13,6 @@ import {
 } from "../utils/validate.functions.js";
 import { BigIntreplacer, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
-import { AUTHOR_NAME, withAuthorNames } from "../utils/author.names.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
 import { RequestError } from "../@types/requestError.js";
@@ -90,18 +89,16 @@ async function fetchEventPartition(
 
   const rows = await prisma.event.findMany({
     where,
-    orderBy: EVENT_ORDER_BY,
-    include: { Author: AUTHOR_NAME, LastEditor: AUTHOR_NAME }
+    orderBy: EVENT_ORDER_BY
   });
-  const data = rows.map(withAuthorNames);
   try {
-    await updateCacheData(data, cacheKey);
+    await updateCacheData(rows, cacheKey);
   }
   catch (err) {
     logger.error(`Error updating Redis cache: ${err}`);
     // fall through to prevent crashes and rely on DB
   }
-  return JSON.parse(JSON.stringify(data, BigIntreplacer));
+  return JSON.parse(JSON.stringify(rows, BigIntreplacer));
 }
 
 // resolve owner + team scope for a create/edit and authorize accordingly:

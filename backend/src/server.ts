@@ -28,7 +28,7 @@ import { prefetchSubstitutionDataForAllClasses } from "./services/substitution.s
 import { sendOpenReportDigest } from "./services/report.service.js";
 import { resetDemoClass } from "./services/demo.service.js";
 import { processMailQueue } from "./utils/mail.queue.js";
-import checkAccess, { isSessionAccountBanned, redirectBanned } from "./middleware/access.middleware.js";
+import checkAccess, { findSessionBan, redirectBanned } from "./middleware/access.middleware.js";
 import { ErrorHandler } from "./middleware/error.middleware.js";
 import { loggerMiddleware } from "./middleware/logger.middleware.js";
 import { metricsMiddleware } from "./middleware/metrics.middleware.js";
@@ -148,7 +148,7 @@ const pagesPath = path.join(__dirname, "..", "..", "frontend", "dist", "pages");
 app.get(["/join", "/main", "/homework", "/events", "/uploads"], redirectBanned);
 
 app.get("/banned", async (req, res) => {
-  if (!(await isSessionAccountBanned(req.session))) {
+  if (await findSessionBan(req.session) === null) {
     return res.redirect(302, "/join");
   }
   res.sendFile(path.join(pagesPath, "banned", "banned.html"));

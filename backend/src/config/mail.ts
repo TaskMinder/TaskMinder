@@ -14,6 +14,13 @@ const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 const SENDER = { name: "TaskMinder", email: SUPPORT_EMAIL };
 const TIMEOUT_MS = 10_000;
 
+// status lets the queue tell a mail Brevo never takes (400) from one that may pass later
+export class MailRejectedError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 // Brevo enforces its daily quota itself; queued mails are retried when it refuses
 export async function sendMail({ to, subject, text }: { to: string; subject: string; text: string }): Promise<void> {
   if (!envConfig.brevoApiKey) {
@@ -31,6 +38,6 @@ export async function sendMail({ to, subject, text }: { to: string; subject: str
     signal: AbortSignal.timeout(TIMEOUT_MS)
   });
   if (!response.ok) {
-    throw new Error(`Brevo rejected mail "${subject}" with ${response.status}: ${await response.text()}`);
+    throw new MailRejectedError(response.status, `Brevo rejected mail "${subject}" with ${response.status}: ${await response.text()}`);
   }
 }
