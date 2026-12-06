@@ -62,7 +62,6 @@ const CORE_APP = new Set([
 ]);
 
 const API_ROUTES = [
-  "/csrf-token",
   "/bootstrap",
   "/api"
 ];

@@ -8,7 +8,6 @@ declare module "express-session" {
       username: string;
     };
     classId?: string;
-    csrfToken?: string;
     // end of moderation panel login (set by panel password)
     moderatorUntil?: number;
   }

@@ -44,7 +44,7 @@ export function createSessionMiddlewares(): { sessionMiddleware: RequestHandler;
 // new session id on login and logout
 export function regenerateSession(
   req: Request,
-  preservedData: { classId?: string; csrfToken?: string } = {}
+  preservedData: { classId?: string } = {}
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     req.session.regenerate(err => {
@@ -54,9 +54,6 @@ export function regenerateSession(
       }
       if (preservedData.classId) {
         req.session.classId = preservedData.classId;
-      }
-      if (preservedData.csrfToken) {
-        req.session.csrfToken = preservedData.csrfToken;
       }
       resolve();
     });

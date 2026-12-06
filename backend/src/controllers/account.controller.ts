@@ -4,10 +4,7 @@ import { regenerateSession } from "../config/session.js";
 
 export const registerAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    await regenerateSession(req, {
-      classId: req.session.classId,
-      csrfToken: req.session.csrfToken
-    });
+    await regenerateSession(req, { classId: req.session.classId });
     await accountService.registerAccount(req.body, req.session);
     res.sendStatus(201);
   }
@@ -18,10 +15,7 @@ export const registerAccount = async (req: Request, res: Response, next: NextFun
 
 export const loginAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    await regenerateSession(req, {
-      classId: req.session.classId,
-      csrfToken: req.session.csrfToken
-    });
+    await regenerateSession(req, { classId: req.session.classId });
     await accountService.loginAccount(req.body, req.session);
     res.sendStatus(200);
   }
@@ -33,10 +27,7 @@ export const loginAccount = async (req: Request, res: Response, next: NextFuncti
 export const logoutAccount = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     await accountService.logoutAccount(req.session);
-    await regenerateSession(req, {
-      classId: req.session.classId,
-      csrfToken: req.session.csrfToken
-    });
+    await regenerateSession(req, { classId: req.session.classId });
     res.sendStatus(200);
   }
   catch (error) {
@@ -47,10 +38,7 @@ export const logoutAccount = async (req: Request, res: Response, next: NextFunct
 export const deleteAccount = async (req: Request<{ id: string }>, res: Response, next: NextFunction): Promise<void> => {
   try {
     await accountService.deleteAccount(req.body, req.session);
-    await regenerateSession(req, {
-      classId: req.session.classId,
-      csrfToken: req.session.csrfToken
-    });
+    await regenerateSession(req, { classId: req.session.classId });
     res.sendStatus(200);
   }
   catch (error) {

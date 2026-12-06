@@ -10,7 +10,6 @@ import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
 import { throwError } from "../utils/common.functions.js";
 import { processMailQueue, queueMails } from "../utils/mail.queue.js";
-import { ensureCsrfSessionToken } from "../middleware/csrfProtection.middleware.js";
 import { announceHomeworkRemoval } from "./homework.service.js";
 import { announceEventRemoval } from "./event.service.js";
 import { announceUploadRemoval, deleteUploadRecord, openUploadFile } from "./upload.service.js";
@@ -324,11 +323,11 @@ const moderationService = {
     if (!isPasswordValid) {
       throwError("Unauthorized", 401, "Wrong password");
     }
-    // new session id and CSRF token on login
+    // new session id on login
     await regenerateSession(req);
     req.session.moderatorUntil = Date.now() + MODERATOR_SESSION_MS;
     logger.info(`moderation login ${describeModerator({ ip: req.ip, sessionId: req.sessionID })}`);
-    return { loginUntil: req.session.moderatorUntil, csrfToken: ensureCsrfSessionToken(req) };
+    return { loginUntil: req.session.moderatorUntil };
   },
 
   async logout(req: Request) {

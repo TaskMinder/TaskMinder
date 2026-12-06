@@ -225,8 +225,6 @@ function formatSize(bytes: number): string {
 
 // ---------- API ----------
 
-let csrfToken: string | null = null;
-
 // expected errors come as plain text, failed validation as JSON with `message` and `error`
 async function errorText(res: Response): Promise<string> {
   const text = await res.text();
@@ -242,22 +240,9 @@ async function errorText(res: Response): Promise<string> {
   }
 }
 
-async function getCsrfToken(): Promise<string> {
-  if (csrfToken === null) {
-    // the panel has its own session, so its own token
-    const res = await fetch("/moderation/api/csrf-token", { cache: "no-store" });
-    if (!res.ok) {
-      throw new ApiError(res.status, await errorText(res));
-    }
-    csrfToken = (await res.json() as { csrfToken: string }).csrfToken;
-  }
-  return csrfToken;
-}
-
-async function api<T>(method: "GET" | "POST", path: string, body?: object, retryCsrf = true): Promise<T> {
+async function api<T>(method: "GET" | "POST", path: string, body?: object): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method === "POST") {
-    headers["X-CSRF-Token"] = await getCsrfToken();
     headers["Content-Type"] = "application/json";
   }
   const res = await fetch(`/moderation/api${path}`, {
@@ -267,13 +252,7 @@ async function api<T>(method: "GET" | "POST", path: string, body?: object, retry
     cache: "no-store"
   });
   if (!res.ok) {
-    const text = await errorText(res);
-    // the session behind the token can expire while the page is open; a new token fixes that
-    if (res.status === 401 && method === "POST" && retryCsrf && text.startsWith("CSRF Check failed")) {
-      csrfToken = null;
-      return await api<T>(method, path, body, false);
-    }
-    throw new ApiError(res.status, text);
+    throw new ApiError(res.status, await errorText(res));
   }
   return (res.status === 204 ? null : await res.json()) as T;
 }
@@ -696,9 +675,7 @@ async function submitLogin(ev: SubmitEvent): Promise<void> {
   const button = byId<HTMLButtonElement>("login-button");
   button.disabled = true;
   try {
-    const login = await api<{ loginUntil: number; csrfToken: string }>("POST", "/login", { password: input.value });
-    // the login starts a new session with a new token
-    csrfToken = login.csrfToken;
+    const login = await api<{ loginUntil: number }>("POST", "/login", { password: input.value });
     input.value = "";
     updatePasswordToggle();
     if (interruptedView !== null) {
@@ -752,8 +729,6 @@ async function logout(): Promise<void> {
       return;
     }
   }
-  // the server destroyed the session and its token
-  csrfToken = null;
   interruptedView = null;
   history.replaceState(null, "", PANEL_PATH);
   showLogin(false, false);

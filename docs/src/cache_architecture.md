@@ -8,7 +8,7 @@ TaskMinder uses one Redis instance (`redisClient`). Connection, key prefixes and
 | `cache:<baseKey>:<classId>:acc:<accountId>` | Same, personal (only homework and events)            | See section 1                                    | `generateCacheKey`  |
 | `auth_class:<classId>`                      | `"true"`                                             | 15 min                                           | access middleware   |
 | `sess:<sid>`                                | `SessionData` (JSON)                                 | Cookie expiry, default 30 days                   | `RedisStore`        |
-| `mod_sess:<sid>`                            | Moderation session: login end, CSRF token (JSON)     | Cookie expiry, 3 hours                           | `RedisStore`        |
+| `mod_sess:<sid>`                            | Moderation session: login end (JSON)                 | Cookie expiry, 3 hours                           | `RedisStore`        |
 | `class_sessions:<classId>`                  | Set of the session keys of a class                   | At least the longer of session TTL and 30 days   | `RedisStore`        |
 | `file_processing_queue`                     | List of jobs (JSON)                                  | None                                             | `QUEUE_KEYS`        |
 

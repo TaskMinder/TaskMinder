@@ -33,7 +33,7 @@ import { ErrorHandler } from "./middleware/error.middleware.js";
 import { loggerMiddleware } from "./middleware/logger.middleware.js";
 import { metricsMiddleware } from "./middleware/metrics.middleware.js";
 import { CSPMiddleware } from "./middleware/CSP.middleware.js";
-import { csrfProtection, sendCsrfToken } from "./middleware/csrfProtection.middleware.js";
+import { csrfProtection } from "./middleware/csrfProtection.middleware.js";
 import apiVersionMiddleware, { MAX_VERSION } from "./middleware/version.middleware.js";
 import { authLimiter } from "./routes/account.route.js";
 import accountService from "./services/account.service.js";
@@ -69,14 +69,6 @@ const globalLimiter = rateLimit({
   message: { status: 429, message: "Too many requests, please slow down." }
 });
 app.use(globalLimiter);
-
-const csrfTokenLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  limit: 20,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { status: 429, message: "Too many CSRF token requests, please slow down." }
-});
 
 app.use(CSPMiddleware());
 
@@ -134,7 +126,6 @@ app.get("/bootstrap", authLimiter, async (req, res, next) => {
   }
 });
 
-app.get("/csrf-token", csrfTokenLimiter, sendCsrfToken);
 app.use(csrfProtection);
 app.use(metricsMiddleware);
 app.use(loggerMiddleware);

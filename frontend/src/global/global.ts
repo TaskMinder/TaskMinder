@@ -1101,7 +1101,6 @@ export async function ajax(method: string, url: string, options?: AjaxOptions): 
   
   const mergedHeaders = new Headers(headers);
   mergedHeaders.set("Accept", "application/json");
-  mergedHeaders.set("X-CSRF-Token", await csrfToken());
   mergedHeaders.set("X-API-Version", (await bootstrap()).version);
 
   const fetchOptions: RequestInit = {
@@ -1483,9 +1482,6 @@ export const user = {
   }
 };
 
-// CSRF token
-export const csrfToken = createDataAccessor<string>("csrfToken");
-
 // Bootstrap
 export const bootstrap = createDataAccessor<Bootstrap>("bootstrap");
 
@@ -1594,18 +1590,6 @@ function toggleScrollFade(el: HTMLElement): void {
 }
 
 export async function init(): Promise<void> {
-  try {
-    const res = await fetch("/csrf-token");
-    if (!res.ok) {
-      console.error(`initCSRF: Failed to fetch token - status: ${res.status}`);
-    }
-    const data = await res.json();
-    csrfToken(data.csrfToken);
-  }
-  catch (error) {
-    console.error("initCSRF: Error fetching token:", error);
-  }
-
   try {
     const res = await fetch("/bootstrap");
 

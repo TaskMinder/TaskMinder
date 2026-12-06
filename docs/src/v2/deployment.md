@@ -430,15 +430,22 @@ touch /etc/nginx/maintenance.flag
    git pull origin main
    ```
 
-3. Rebuild and restart the Docker containers. The project page image is rebuilt too, as it comes from the same frontend build:
+3. Pull the latest versions of the prebuilt images (PostgreSQL, Redis, Prometheus, Loki, Alloy, Grafana). Floating tags such as `postgres:18` and `redis:8` otherwise stay on the version cached on the server:
 
    ```bash
-   docker compose up -d --build
+   docker compose pull
+   ```
+
+4. Rebuild and restart the Docker containers. The project page image is rebuilt too, as it comes from the same frontend build. `--pull` also fetches the latest Bun and NGINX base images:
+
+   ```bash
+   docker compose build --pull
+   docker compose up -d
    ```
 
    If the frontend changed, the project page image changes with it and Compose recreates that container as well. The project page is therefore unreachable for the second or two the new container needs to start, and NGINX serves `maintenance.html` for that window rather than a `502`. Only the application is covered by the maintenance flag; the project page relies on this fallback.
 
-4. Disable maintenance mode:
+5. Disable maintenance mode:
 
    ```bash
    rm /etc/nginx/maintenance.flag

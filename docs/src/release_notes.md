@@ -8,6 +8,7 @@ All changes are grouped by type and the latest version appears first.
 
 ### Breaking Changes
 * chore(deploy): require docker secrets `brevo_api_key.txt` and `moderation_password.txt`, moderation panel served at `moderation.<domain>`
+* chore(security): replace CSRF token with `Sec-Fetch-Site`/`Origin` check
 
 ### Added
 * feat(report): let class members (also anonymous) report shared items, accounts and their class

@@ -10,7 +10,7 @@ import {
   unbanAccountSchema
 } from "../schemas/moderation.schema.js";
 import { validate } from "../middleware/validation.middleware.js";
-import { sameOriginOnly, sendCsrfToken } from "../middleware/csrfProtection.middleware.js";
+import { sameOriginOnly } from "../middleware/csrfProtection.middleware.js";
 
 // moderation rate limiters
 const moderationLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100 });
@@ -24,7 +24,6 @@ router.use(moderationLimiter, (req, res, next) => {
   next();
 }, sameOriginOnly);
 
-router.get("/csrf-token", sendCsrfToken);
 router.post("/login", loginLimiter, validate(loginSchema), moderationController.login);
 
 router.use(checkAccess(["MODERATOR"]));
