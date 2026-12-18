@@ -15,7 +15,7 @@ All changes are grouped by type and the latest version appears first.
 * feat(moderation): add password-protected moderation panel with bans and reporter mails
 * feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words (422)
 * feat(feedback): let class members (also anonymous) send bug reports and feature requests, mailed to support@taskminder.de
-* feat(homework/events/uploads): return account ids of author (uploader) and last editor, clients name them from the class members; uploads return `accountId` instead of `accountName`
+* feat(homework/events/uploads): return account ids of author (uploader) and last editor
 * feat(demo): visitors can edit homework and events of the demo class; every 15 minutes it is restored as its admins left it
 * feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes
 * feat(landing): add mb21 award and animated quote carousel

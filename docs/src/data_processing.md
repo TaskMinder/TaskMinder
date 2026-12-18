@@ -239,7 +239,7 @@ This documentation describes all database tables defined in the current Prisma s
 | Upload.reservedBytes    | BigInt    | Storage space reserved for upload            | Indicates size/scope of content being shared                        |
 | Upload.createdAt        | BigInt    | Upload timestamp                             | **Reveals user activity patterns and collaboration timing**         |
 | Upload.teamId           | Integer   | Links upload to a specific team              | **Creates connection between users and shared content**             |
-| Upload.accountId        | Integer   | Identifier of user who uploaded              | **Direct link to user and their shared content**                    |
+| Upload.authorAccountId  | Integer?  | Account that uploaded the current files; changes when files are replaced; `null` after an anonymous upload | **Direct link to user and their shared content**                    |
 | Upload.classId          | Integer   | Links upload to a specific class             | -                                                                   |
 | Upload.lastEditorAccountId | Integer? | Last account that uploaded or edited the upload (also only its name or description); `null` after an anonymous edit | Links shared content to the person who last changed it |
 | UploadRequest.uploadRequestId   | Integer   | Unique upload request identifier             | -                                                         |
@@ -256,7 +256,7 @@ This documentation describes all database tables defined in the current Prisma s
 **Privacy Concerns**:
 
 - **Content Profiling**: The combination of `uploadName`, `uploadDescription`, `uploadType`, `mimeType`, and `size` can create detailed profiles of what type of content users and teams are sharing.
-- **User Attribution**: The `accountId` field directly links uploaded content to specific users, creating a permanent record of who shared what.
+- **User Attribution**: The `authorAccountId` field directly links uploaded content to specific users, creating a record of who shared what. It is set to `null` when the account leaves the class, is kicked, banned or permanently deleted.
 - `lastEditorAccountId` records who last changed an upload. The API returns it to class members and it is part of the cached upload metadata in Redis; clients show the username only while the account is a member of the class (from the member list). The id is set to `null` when the account is permanently deleted.
 - **Team Dynamics**: Upload patterns (frequency, size, type) can reveal team collaboration dynamics and potentially identify active vs. inactive members.
 - **Temporal Tracking**: Timestamps enable detailed analysis of when users are active and how they collaborate over time.

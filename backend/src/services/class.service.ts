@@ -38,7 +38,7 @@ import { assertNotBanned } from "../middleware/access.middleware.js";
 export async function removeMemberData(db: Db, accountId: number, classId: number): Promise<void> {
   await db.joinedTeams.deleteMany({ where: { accountId, Team: { is: { classId } } } });
   await db.homeworkCheck.deleteMany({ where: { accountId, Homework: { is: { classId } } } });
-  await db.upload.updateMany({ where: { accountId, classId }, data: { accountId: null } });
+  await db.upload.updateMany({ where: { authorAccountId: accountId, classId }, data: { authorAccountId: null } });
 }
 
 export async function removeLoggedOutSessions(classId: number): Promise<void> {

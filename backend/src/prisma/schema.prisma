@@ -21,13 +21,13 @@ model Account {
   HomeworkCheck HomeworkCheck[]
   JoinedClass   JoinedClass?
   JoinedTeams   JoinedTeams[]
-  Files         Upload[]
   // authorship of shared and personal items (author of personal item is its owner);
   // API returns ids, clients name current class members
   AuthoredHomework   Homework[] @relation("HomeworkAuthor")
   EditedHomework     Homework[] @relation("HomeworkEditor")
   AuthoredEvents     Event[]    @relation("EventAuthor")
   EditedEvents       Event[]    @relation("EventEditor")
+  AuthoredUploads    Upload[]   @relation("UploadAuthor")
   EditedUploads      Upload[]   @relation("UploadEditor")
   ReportsAgainst    Report[]   @relation("ReportTarget")
   ReportsAsEditor    Report[]   @relation("ReportEditor")
@@ -282,15 +282,15 @@ model Upload {
   createdAt           BigInt  // When the upload job was created
 
   teamId              Int
-  // uploader of the current files
-  accountId           Int?
+  // uploader of the current files, changes when files are replaced; null after anonymous upload
+  authorAccountId     Int?
   classId             Int
   // last account that uploaded or edited it; null after anonymous edit
   lastEditorAccountId Int?
 
   Files               FileMetadata[]
 
-  Account             Account?   @relation(fields: [accountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  Author              Account?   @relation("UploadAuthor", fields: [authorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
   LastEditor          Account?   @relation("UploadEditor", fields: [lastEditorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
   Class               Class      @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
 
@@ -299,6 +299,7 @@ model Upload {
   @@index([classId, teamId, createdAt])
   @@index([classId, isPinned(sort: Desc), createdAt(sort: Desc), uploadName, uploadId(sort: Desc)])
   @@index([status, createdAt])
+  @@index([authorAccountId])
   @@index([lastEditorAccountId])
   @@map("upload")
 }

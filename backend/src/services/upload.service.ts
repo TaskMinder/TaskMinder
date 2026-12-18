@@ -53,7 +53,7 @@ const mapUploadData = (uploads: Awaited<ReturnType<typeof prisma.upload.findMany
     status: upload.status,
     errorReason: upload.errorReason,
     // uploader of the current files
-    accountId: upload.accountId,
+    authorAccountId: upload.authorAccountId,
     lastEditorAccountId: upload.lastEditorAccountId,
     filesCount: upload.Files.length,
     createdAt: upload.createdAt,
@@ -214,7 +214,7 @@ const uploadService = {
         status: "queued",
         teamId,
         classId,
-        accountId,
+        authorAccountId: accountId,
         lastEditorAccountId: accountId,
         reservedBytes,
         createdAt: BigInt(Date.now())
@@ -431,7 +431,7 @@ const uploadService = {
         await tx.upload.update({
           where: { uploadId },
           data: {
-            accountId,
+            authorAccountId: accountId,
             status: "queued",
             errorReason: null,
             reservedBytes: usePreReserved ? (reservedBytes ?? 0n) : additionalBytesNeeded

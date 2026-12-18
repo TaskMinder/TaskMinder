@@ -31,8 +31,8 @@ A hit returns the cached value. A miss queries the database, writes the result w
 
 **Authors** (homework, events, uploads):
 
-- The lists hold account ids: `authorAccountId` and `lastEditorAccountId` (homework, events), `accountId` (uploader of the current files) and `lastEditorAccountId` (uploads), `null` after an anonymous create or edit. Clients look the username up in the class member list, so accounts that left, were kicked, banned or deleted stay unnamed, and a member who joins again is named again on homework and events.
-- Ids never change, so a rename only emits `updateMembers` and leaves every key as it is. The upload key is deleted when a member leaves, is kicked, banned or deleted, as their uploads lose their uploader (`accountId` becomes `null`).
+- The lists hold account ids: `authorAccountId` and `lastEditorAccountId` (homework, events, uploads; the author of an upload is the uploader of its current files), `null` after an anonymous create or edit. Clients look the username up in the class member list, so accounts that left, were kicked, banned or deleted stay unnamed, and a member who joins again is named again on homework and events.
+- Ids never change, so a rename only emits `updateMembers` and leaves every key as it is. The upload key is deleted when a member leaves, is kicked, banned or deleted, as their uploads lose their uploader (`authorAccountId` becomes `null`).
 
 No list says whether an item has an open report; only the moderation panel shows reports.
 

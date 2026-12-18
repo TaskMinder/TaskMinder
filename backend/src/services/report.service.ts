@@ -121,9 +121,9 @@ async function loadUpload(uploadId: number, classId: number): Promise<ReportTarg
       uploadType: true,
       teamId: true,
       createdAt: true,
-      accountId: true,
+      authorAccountId: true,
       lastEditorAccountId: true,
-      Account: { select: { username: true } },
+      Author: { select: { username: true } },
       Files: { select: { fileMetaDataId: true, mimeType: true, size: true, createdAt: true }, orderBy: { fileMetaDataId: "asc" } }
     }
   });
@@ -132,7 +132,7 @@ async function loadUpload(uploadId: number, classId: number): Promise<ReportTarg
   }
   // uploader of the current files; last editor may only have changed name or description
   return {
-    targetAccountId: upload.accountId,
+    targetAccountId: upload.authorAccountId,
     editorAccountId: upload.lastEditorAccountId,
     personal: false,
     content: toJson({
@@ -140,7 +140,7 @@ async function loadUpload(uploadId: number, classId: number): Promise<ReportTarg
       uploadDescription: upload.uploadDescription,
       uploadType: upload.uploadType,
       team: await teamName(upload.teamId, classId),
-      uploader: upload.Account?.username ?? null,
+      uploader: upload.Author?.username ?? null,
       createdAt: upload.createdAt,
       files: upload.Files
     })

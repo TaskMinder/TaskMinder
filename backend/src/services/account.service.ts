@@ -289,13 +289,13 @@ export default {
           accountId: account.accountId
         }
       });
-      // set relevant accountId in uploads to null
+      // set relevant authorAccountId in uploads to null
       await tx.upload.updateMany({
         where: {
-          accountId: account.accountId
+          authorAccountId: account.accountId
         },
         data: {
-          accountId: null
+          authorAccountId: null
         }
       });
     });
