@@ -8,7 +8,7 @@ import { disconnectAccountSockets, emitSocketToClass, SOCKET_EVENTS } from "../c
 import { destroySession, MODERATOR_SESSION_MS, regenerateSession } from "../config/session.js";
 import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { encryptionManager } from "../utils/encryption.manager.js";
-import { throwError } from "../utils/common.functions.js";
+import { personalOwnerId, throwError } from "../utils/common.functions.js";
 import { processMailQueue, queueMails } from "../utils/mail.queue.js";
 import { announceHomeworkRemoval } from "./homework.service.js";
 import { announceEventRemoval } from "./event.service.js";
@@ -140,15 +140,15 @@ async function deleteReportedContent(tx: Db, report: Report): Promise<AnnounceRe
   const classId = report.classId!;
   if (report.targetType === "homework") {
     const where = { homeworkId: report.targetId, classId };
-    const homework = await tx.homework.findFirst({ where, select: { accountId: true } });
+    const homework = await tx.homework.findFirst({ where, select: { isPersonal: true, authorAccountId: true } });
     const { count } = await tx.homework.deleteMany({ where });
-    return homework && count > 0 ? () => announceHomeworkRemoval(classId, homework.accountId) : null;
+    return homework && count > 0 ? () => announceHomeworkRemoval(classId, personalOwnerId(homework)) : null;
   }
   if (report.targetType === "event") {
     const where = { eventId: report.targetId, classId };
-    const event = await tx.event.findFirst({ where, select: { accountId: true } });
+    const event = await tx.event.findFirst({ where, select: { isPersonal: true, authorAccountId: true } });
     const { count } = await tx.event.deleteMany({ where });
-    return event && count > 0 ? () => announceEventRemoval(classId, event.accountId) : null;
+    return event && count > 0 ? () => announceEventRemoval(classId, personalOwnerId(event)) : null;
   }
   if (report.targetType !== "upload") {
     return null;

@@ -87,9 +87,9 @@ This documentation describes all database tables defined in the current Prisma s
 | Event.startDate/endDate | BigInt    | Event scheduling                           | Reveals attendance/activity patterns                                       |
 | Event.lesson            | String    | Specific lesson block reference            | -                                                                          |
 | Event.teamId            | Integer   | Links event to a specific team             | Reveals group-specific activities                                          |
-| Event.accountId         | Integer?  | Owner account for private events; `null` for shared events | Links private event data to a specific user; may enable activity profiling |
+| Event.isPersonal        | Boolean   | `true` for personal events, only their author sees them; `false` for shared events | -                                              |
 | Event.createdAt         | BigInt    | Record creation timestamp                  | -                                                                          |
-| Event.authorAccountId   | Integer?  | Account that created the event, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
+| Event.authorAccountId   | Integer?  | Account that created the event and owner of a personal event; changes only when someone makes a shared event personal; `null` after an anonymous create | Links shared content to the person who wrote it; links personal events to their owner, may enable activity profiling |
 | Event.lastEditorAccountId | Integer? | Last account that created or edited the event; `null` after an anonymous edit | Links shared content to the person who last changed it |
 | EventType.eventTypeId   | Integer   | Unique event type identifier               | -                                                                          |
 | EventType.classId       | Integer   | Links type to a specific class             | -                                                                          |
@@ -101,8 +101,8 @@ This documentation describes all database tables defined in the current Prisma s
 
 - Free-text fields (`name`, `description`) are high-risk for unintentional storage of personal data.
 - The combination of event data, when linked to a `Class`, can reveal detailed schedules and activities for a specific group of students.
-- For private events, `accountId` links the event and its contents to the owning account and restricts visibility to that user.
-- `authorAccountId` and `lastEditorAccountId` record who created and who last changed an event. The API returns them to class members and they are part of the cached event data in Redis; clients show the username only while the account is a member of the class (from the member list). The ids are set to `null` when the account is permanently deleted.
+- For personal events (`isPersonal`), `authorAccountId` links the event and its contents to the owning account and restricts visibility to that user. They are deleted together with the account when it is permanently deleted.
+- `authorAccountId` and `lastEditorAccountId` record who created and who last changed an event. The API returns them to class members and they are part of the cached event data in Redis; clients show the username only while the account is a member of the class (from the member list). On shared events the ids are set to `null` when the account is permanently deleted.
 
 **Solutions**:
 
@@ -125,9 +125,9 @@ This documentation describes all database tables defined in the current Prisma s
 | Homework.assignmentDate  | BigInt    | Assignment date        | Reveals grading/teaching pacing                                      |
 | Homework.submissionDate  | BigInt    | Deadline management    | Reveals individual work patterns                                     |
 | Homework.teamId          | Integer   | Links homework to a specific team  | Reveals team-based assignments                           |
-| Homework.accountId       | Integer?  | Owner account for private homework; `null` for shared homework | Links private homework to a specific user; may enable activity profiling |
+| Homework.isPersonal      | Boolean   | `true` for personal homework, only its author sees it; `false` for shared homework | -                                        |
 | Homework.createdAt       | BigInt    | Record creation timestamp | -                                                                 |
-| Homework.authorAccountId | Integer? | Account that created the homework, never changes; `null` after an anonymous create | Links shared content to the person who wrote it |
+| Homework.authorAccountId | Integer? | Account that created the homework and owner of personal homework; changes only when someone makes shared homework personal; `null` after an anonymous create | Links shared content to the person who wrote it; links personal homework to its owner, may enable activity profiling |
 | Homework.lastEditorAccountId | Integer? | Last account that created or edited the homework; `null` after an anonymous edit | Links shared content to the person who last changed it |
 | HomeworkCheck.checkId    | Integer   | Unique check identifier| -                                                                    |
 | HomeworkCheck.accountId  | Integer   | Student identifier     | Direct link to student performance                                   |
@@ -138,8 +138,8 @@ This documentation describes all database tables defined in the current Prisma s
 
 - The `HomeworkCheck` table creates a direct, persistent record of individual student performance and behavior (completion status).
 - This data is highly valuable for academic analytics but is privacy-sensitive and can be used for student profiling.
-- For private homework, `accountId` links the assignment and its contents to the owning account and restricts visibility to that user.
-- `authorAccountId` and `lastEditorAccountId` record who created and who last changed a homework entry. The API returns them to class members and they are part of the cached homework data in Redis; clients show the username only while the account is a member of the class (from the member list). The ids are set to `null` when the account is permanently deleted.
+- For personal homework (`isPersonal`), `authorAccountId` links the assignment and its contents to the owning account and restricts visibility to that user. It is deleted together with the account when it is permanently deleted.
+- `authorAccountId` and `lastEditorAccountId` record who created and who last changed a homework entry. The API returns them to class members and they are part of the cached homework data in Redis; clients show the username only while the account is a member of the class (from the member list). On shared homework the ids are set to `null` when the account is permanently deleted.
 
 ---
 

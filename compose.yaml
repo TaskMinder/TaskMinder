@@ -86,7 +86,7 @@ services:
       - redis-data:/data
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     restart: always
     volumes:
@@ -111,7 +111,7 @@ services:
     command: -config.file=/etc/loki/local-config.yaml
   
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     container_name: alloy
     restart: always
     volumes:
@@ -129,7 +129,7 @@ services:
       - app
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     container_name: grafana
     restart: always
     ports:

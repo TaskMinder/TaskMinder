@@ -107,14 +107,20 @@ export async function cleanupDeletedAccounts(): Promise<void> {
       }
     });
 
-    // Delete the records
-    const deleted = await prisma.account.deleteMany({
-      where: {
-        deletedAt: {
-          lt: thirtyDaysAgo
+    // personal homework and events first: deleting account only sets author
+    // to null, which DB check refuses for personal items
+    const deletedAuthor = { Author: { is: { deletedAt: { lt: thirtyDaysAgo } } } };
+    const [, , deleted] = await prisma.$transaction([
+      prisma.homework.deleteMany({ where: { isPersonal: true, ...deletedAuthor } }),
+      prisma.event.deleteMany({ where: { isPersonal: true, ...deletedAuthor } }),
+      prisma.account.deleteMany({
+        where: {
+          deletedAt: {
+            lt: thirtyDaysAgo
+          }
         }
-      }
-    });
+      })
+    ]);
 
     logger.info(`Deleted accounts cleanup completed: ${deleted.count} records deleted out of ${count} found (30d)`);
   }

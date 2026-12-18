@@ -3,7 +3,7 @@ import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { prisma } from "../config/prisma.js";
 import { PERSONAL_TEAM_ID } from "../config/constants.js";
 import { isValidTeamId, isValidSubjectId, dateChecker } from "../utils/validate.functions.js";
-import { BigIntreplacer, throwError } from "../utils/common.functions.js";
+import { BigIntreplacer, personalOwnerId, throwError } from "../utils/common.functions.js";
 import { updateCacheData, invalidateCache } from "../config/redis.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
@@ -86,19 +86,19 @@ async function resolveHomeworkScope(
   isPersonal: boolean,
   teamId: number,
   session: Session & Partial<SessionData>
-): Promise<{ accountId: number | null; storedTeamId: number }> {
+): Promise<{ ownerAccountId: number | null; storedTeamId: number }> {
   if (isPersonal) {
     if (!session.account) {
       throwError("Unauthorized", 401, "An account is required to create or modify personal homework");
     }
     // ensure the account actually belongs to this class (also repairs stale session state)
     await assertPermissionLevel(session, ROLES.MEMBER);
-    return { accountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
+    return { ownerAccountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
   }
 
   await assertPermissionLevel(session, ROLES.EDITOR);
   await isValidTeamId(teamId, session);
-  return { accountId: null, storedTeamId: teamId };
+  return { ownerAccountId: null, storedTeamId: teamId };
 }
 
 // authorize a mutation (edit/delete/pin) on an existing row by its current ownership:
@@ -137,7 +137,7 @@ const homeworkService = {
     dateChecker(assignmentDate, submissionDate);
     await isValidSubjectId(subjectId, session);
     // authorize + resolve owner/team for shared vs personal
-    const { accountId, storedTeamId } = await resolveHomeworkScope(isPersonal, teamId, session);
+    const { ownerAccountId, storedTeamId } = await resolveHomeworkScope(isPersonal, teamId, session);
     const creatorAccountId = session.account?.accountId ?? null;
     let homeworkId: number;
     try {
@@ -150,7 +150,8 @@ const homeworkService = {
           assignmentDate: assignmentDate,
           submissionDate: submissionDate,
           teamId: storedTeamId,
-          accountId: accountId,
+          isPersonal,
+          // owner of personal homework (personal requires account)
           authorAccountId: creatorAccountId,
           lastEditorAccountId: creatorAccountId,
           createdAt: BigInt(Date.now())
@@ -171,7 +172,7 @@ const homeworkService = {
     }
 
     // invalidate cache
-    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), ownerAccountId?.toString());
     // send socket update
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
     await saveDemoHomework(homeworkId, session);
@@ -186,7 +187,7 @@ const homeworkService = {
 
     const homework = await prisma.homework.findFirst({
       where: { homeworkId, classId },
-      select: { homeworkId: true, teamId: true, accountId: true }
+      select: { homeworkId: true, teamId: true, isPersonal: true, authorAccountId: true }
     });
 
     if (!homework) {
@@ -194,12 +195,12 @@ const homeworkService = {
     }
 
     // a personal homework can only be checked off by its owner (404 to avoid leaking it)
-    if (homework.accountId !== null && homework.accountId !== accountId) {
+    if (homework.isPersonal && homework.authorAccountId !== accountId) {
       throwError("Not Found", 404, "Homework not found");
     }
 
     // shared items keep the team-membership check (personal items use PERSONAL_TEAM_ID)
-    if (homework.accountId === null) {
+    if (!homework.isPersonal) {
       await isValidTeamId(homework.teamId, session);
     }
 
@@ -235,15 +236,16 @@ const homeworkService = {
 
     const existing = await prisma.homework.findFirst({
       where: { homeworkId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
       throwError("Not Found", 404, "Homework not found");
     }
+    const ownerAccountId = personalOwnerId(existing);
 
     // owner may delete personal; editor may delete shared
-    await authorizeHomeworkMutation(existing.accountId, session);
+    await authorizeHomeworkMutation(ownerAccountId, session);
 
     await prisma.homework.deleteMany({
       where: {
@@ -251,7 +253,7 @@ const homeworkService = {
         classId
       }
     });
-    await announceHomeworkRemoval(classId, existing.accountId);
+    await announceHomeworkRemoval(classId, ownerAccountId);
     await saveDemoHomework(homeworkId, session);
   },
 
@@ -272,17 +274,18 @@ const homeworkService = {
     // load current ownership to authorize the edit and know which caches to clean
     const existing = await prisma.homework.findFirst({
       where: { homeworkId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
       throwError("Not Found", 404, "Homework not found");
     }
+    const oldOwnerAccountId = personalOwnerId(existing);
 
     // authorize against the CURRENT state (who may touch this row)
-    await authorizeHomeworkMutation(existing.accountId, session);
+    await authorizeHomeworkMutation(oldOwnerAccountId, session);
     // authorize against the TARGET state and resolve the new owner/team (allows toggling)
-    const { accountId: newAccountId, storedTeamId } = await resolveHomeworkScope(isPersonal, teamId, session);
+    const { ownerAccountId: newOwnerAccountId, storedTeamId } = await resolveHomeworkScope(isPersonal, teamId, session);
 
     try {
       const updated = await prisma.homework.updateMany({
@@ -296,8 +299,11 @@ const homeworkService = {
           assignmentDate: assignmentDate,
           submissionDate: submissionDate,
           teamId: storedTeamId,
-          accountId: newAccountId,
-          // author stays; null after anonymous edit
+          isPersonal,
+          // whoever makes shared homework personal becomes author
+          // otherwise author stays (undefined = unchanged)
+          authorAccountId: newOwnerAccountId ?? undefined,
+          // null after anonymous edit
           lastEditorAccountId: session.account?.accountId ?? null
         }
       });
@@ -323,8 +329,8 @@ const homeworkService = {
     }
 
     // clean every partition this edit could have touched (old owner + new owner/shared)
-    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), existing.accountId?.toString());
-    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), newAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), oldOwnerAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), newOwnerAccountId?.toString());
     // send socket update
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
     await saveDemoHomework(homeworkId, session);
@@ -338,7 +344,7 @@ const homeworkService = {
 
     // shared (team-scoped) homework, cached per class
     const sharedKey = generateCacheKey(CACHE_KEY_PREFIXES.HOMEWORK, session.classId!);
-    const shared = await fetchHomeworkPartition(sharedKey, { classId, accountId: null });
+    const shared = await fetchHomeworkPartition(sharedKey, { classId, isPersonal: false });
 
     // anonymous / no-account viewers only ever see shared homework
     if (accountId === undefined) {
@@ -347,7 +353,7 @@ const homeworkService = {
 
     // this account's personal homework, cached per account
     const personalKey = generateCacheKey(CACHE_KEY_PREFIXES.HOMEWORK, session.classId!, accountId.toString());
-    const personal = await fetchHomeworkPartition(personalKey, { classId, accountId });
+    const personal = await fetchHomeworkPartition(personalKey, { classId, isPersonal: true, authorAccountId: accountId });
 
     // merge the two partitions and re-sort to preserve the canonical order
     return [...shared, ...personal].sort(compareHomework);
@@ -367,17 +373,19 @@ const homeworkService = {
       },
       select: {
         teamId: true,
-        accountId: true
+        isPersonal: true,
+        authorAccountId: true
       }
     });
 
     if (!existingHomework) {
       throwError("Not Found", 404, "Homework not found");
     }
+    const ownerAccountId = personalOwnerId(existingHomework);
 
     // owner may pin personal items; editor may pin shared items
-    await authorizeHomeworkMutation(existingHomework.accountId, session);
-    if (existingHomework.accountId === null) {
+    await authorizeHomeworkMutation(ownerAccountId, session);
+    if (!existingHomework.isPersonal) {
       await isValidTeamId(existingHomework.teamId, session);
     }
 
@@ -398,7 +406,7 @@ const homeworkService = {
       throw err;
     }
 
-    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), existingHomework.accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, classId.toString(), ownerAccountId?.toString());
     emitSocketToClass(classId, SOCKET_EVENTS.HOMEWORK);
     await saveDemoHomework(homeworkId, session);
   },

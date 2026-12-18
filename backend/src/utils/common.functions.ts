@@ -16,6 +16,11 @@ export function BigIntreplacer(key: string, value: unknown): unknown {
   return typeof value === "bigint" ? value.toString() : value;
 }
 
+// owner of personal homework/event is author (null for shared)
+export function personalOwnerId(item: { isPersonal: boolean; authorAccountId: number | null }): number | null {
+  return item.isPersonal ? item.authorAccountId : null;
+}
+
 export function generateRandomBase62String(length = 20): string {
   let result = "";
   for (let i = 0; i < length; i++) {

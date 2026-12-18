@@ -52,7 +52,7 @@ async function loadHomework(homeworkId: number, classId: number): Promise<Report
       assignmentDate: true,
       submissionDate: true,
       teamId: true,
-      accountId: true,
+      isPersonal: true,
       authorAccountId: true,
       lastEditorAccountId: true
     }
@@ -66,7 +66,7 @@ async function loadHomework(homeworkId: number, classId: number): Promise<Report
   return {
     targetAccountId: homework.authorAccountId,
     editorAccountId: homework.lastEditorAccountId,
-    personal: homework.accountId !== null,
+    personal: homework.isPersonal,
     content: toJson({
       content: homework.content,
       subject: subject?.subjectNameLong ?? null,
@@ -87,7 +87,7 @@ async function loadEvent(eventId: number, classId: number): Promise<ReportTarget
       endDate: true,
       lesson: true,
       teamId: true,
-      accountId: true,
+      isPersonal: true,
       authorAccountId: true,
       lastEditorAccountId: true,
       EventType: { select: { name: true } }
@@ -99,7 +99,7 @@ async function loadEvent(eventId: number, classId: number): Promise<ReportTarget
   return {
     targetAccountId: event.authorAccountId,
     editorAccountId: event.lastEditorAccountId,
-    personal: event.accountId !== null,
+    personal: event.isPersonal,
     content: toJson({
       name: event.name,
       description: event.description,

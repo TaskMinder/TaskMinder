@@ -27,7 +27,7 @@ A hit returns the cached value. A miss queries the database, writes the result w
 | `substitutions_snapshot`                                                                                 | Last fetched plan 1 and 2 (JSON)       | 30 days                             |
 | `site_statistics`                                                                                        | JSON object                            | 300 s (`statisticsCacheExpiration`) |
 
-**Homework and events**: team-scoped items are in the shared key of the class, personal ones in one key per account. Reads merge both and sort them again; anonymous viewers only get the shared one. Writes only invalidate the key they touched.
+**Homework and events**: team-scoped items (`isPersonal: false`) are in the shared key of the class, personal ones in one key per account (their `authorAccountId`). Reads merge both and sort them again; anonymous viewers only get the shared one. Writes only invalidate the key they touched.
 
 **Authors** (homework, events, uploads):
 

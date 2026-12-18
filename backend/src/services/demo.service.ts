@@ -116,7 +116,7 @@ async function findDemoClass(): Promise<DemoClass | null> {
 // shared homework as it is now: one, or all without homeworkId
 async function currentHomework(classId: number, homeworkId?: number): Promise<NewDemoItem[]> {
   const homework = await prisma.homework.findMany({
-    where: { classId, homeworkId, accountId: null },
+    where: { classId, homeworkId, isPersonal: false },
     select: {
       homeworkId: true,
       isPinned: true,
@@ -144,7 +144,7 @@ async function currentHomework(classId: number, homeworkId?: number): Promise<Ne
 // shared events as they are now: one, or all without eventId
 async function currentEvents(classId: number, eventId?: number): Promise<NewDemoItem[]> {
   const events = await prisma.event.findMany({
-    where: { classId, eventId, accountId: null },
+    where: { classId, eventId, isPersonal: false },
     select: {
       eventId: true,
       eventTypeId: true,
@@ -256,6 +256,8 @@ function originalHomework(demoClass: DemoClass, items: DemoItem[]): Prisma.Homew
       ...remainingAuthors(row, demoClass),
       homeworkId: itemId,
       classId: demoClass.classId,
+      // only shared homework is saved
+      isPersonal: false,
       assignmentDate: row.assignmentDate + weeksSince(savedAt),
       submissionDate: row.submissionDate + weeksSince(savedAt)
     }];
@@ -274,6 +276,8 @@ function originalEvents(demoClass: DemoClass, items: DemoItem[]): Prisma.EventCr
       ...remainingAuthors(row, demoClass),
       eventId: itemId,
       classId: demoClass.classId,
+      // only shared events are saved
+      isPersonal: false,
       startDate: row.startDate + weeksSince(savedAt),
       endDate: row.endDate === null ? null : row.endDate + weeksSince(savedAt)
     }];
@@ -288,12 +292,13 @@ async function restoreItems(tx: Db, demoClass: DemoClass): Promise<number[]> {
   const items = await tx.demoItem.findMany({ where: { classId } });
 
   // all shared items and personal ones of visitors; personal ones of admins stay
+  const personalInClass = { some: { classId, isPersonal: true } };
   const visitors = await tx.account.findMany({
-    where: { accountId: { notIn: adminIds }, OR: [{ Homework: { some: { classId } } }, { Event: { some: { classId } } }] },
+    where: { accountId: { notIn: adminIds }, OR: [{ AuthoredHomework: personalInClass }, { AuthoredEvents: personalInClass }] },
     select: { accountId: true }
   });
   const visitorIds = visitors.map(({ accountId }) => accountId);
-  const undone = { classId, OR: [{ accountId: null }, { accountId: { in: visitorIds } }] };
+  const undone = { classId, OR: [{ isPersonal: false }, { isPersonal: true, authorAccountId: { in: visitorIds } }] };
   await tx.homework.deleteMany({ where: undone });
   await tx.event.deleteMany({ where: undone });
   await tx.homework.createMany({ data: originalHomework(demoClass, items), skipDuplicates: true });

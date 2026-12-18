@@ -11,7 +11,7 @@ import {
   isValidEventTypeId,
   dateChecker
 } from "../utils/validate.functions.js";
-import { BigIntreplacer, throwError } from "../utils/common.functions.js";
+import { BigIntreplacer, personalOwnerId, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
@@ -108,19 +108,19 @@ async function resolveEventScope(
   isPersonal: boolean,
   teamId: number,
   session: Session & Partial<SessionData>
-): Promise<{ accountId: number | null; storedTeamId: number }> {
+): Promise<{ ownerAccountId: number | null; storedTeamId: number }> {
   if (isPersonal) {
     if (!session.account) {
       throwError("Unauthorized", 401, "An account is required to create or modify personal events");
     }
     // ensure the account actually belongs to this class (also repairs stale session state)
     await assertPermissionLevel(session, ROLES.MEMBER);
-    return { accountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
+    return { ownerAccountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
   }
 
   await assertPermissionLevel(session, ROLES.EDITOR);
   await isValidTeamId(teamId, session);
-  return { accountId: null, storedTeamId: teamId };
+  return { ownerAccountId: null, storedTeamId: teamId };
 }
 
 // authorize a mutation (edit/delete/pin) on an existing row by its current ownership:
@@ -155,7 +155,7 @@ export const eventService = {
 
     // shared (team-scoped) events, cached per class
     const sharedKey = generateCacheKey(CACHE_KEY_PREFIXES.EVENT, session.classId!);
-    const shared = await fetchEventPartition(sharedKey, { classId, accountId: null });
+    const shared = await fetchEventPartition(sharedKey, { classId, isPersonal: false });
 
     // anonymous / no-account viewers only ever see shared events
     if (accountId === undefined) {
@@ -164,7 +164,7 @@ export const eventService = {
 
     // this account's personal events, cached per account
     const personalKey = generateCacheKey(CACHE_KEY_PREFIXES.EVENT, session.classId!, accountId.toString());
-    const personal = await fetchEventPartition(personalKey, { classId, accountId });
+    const personal = await fetchEventPartition(personalKey, { classId, isPersonal: true, authorAccountId: accountId });
 
     // merge the two partitions and re-sort to preserve canonical order
     return [...shared, ...personal].sort(compareEvent);
@@ -183,17 +183,19 @@ export const eventService = {
       },
       select: {
         teamId: true,
-        accountId: true
+        isPersonal: true,
+        authorAccountId: true
       }
     });
 
     if (!existingEvent) {
       throwError("Not Found", 404, "Event not found");
     }
+    const ownerAccountId = personalOwnerId(existingEvent);
 
     // owner may pin personal items; editor may pin shared items
-    await authorizeEventMutation(existingEvent.accountId, session);
-    if (existingEvent.accountId === null) {
+    await authorizeEventMutation(ownerAccountId, session);
+    if (!existingEvent.isPersonal) {
       await isValidTeamId(existingEvent.teamId, session);
     }
 
@@ -214,7 +216,7 @@ export const eventService = {
       throw err;
     }
 
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existingEvent.accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), ownerAccountId?.toString());
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
     await saveDemoEvent(eventId, session);
   },
@@ -233,7 +235,7 @@ export const eventService = {
     lessonDateEventAtLeastOneNull(endDate, lesson);
     await isValidEventTypeId(eventTypeId, session);
     // authorize + resolve owner/team for shared vs personal
-    const { accountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
+    const { ownerAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
     const creatorAccountId = session.account?.accountId ?? null;
     let eventId: number;
     try {
@@ -248,7 +250,8 @@ export const eventService = {
           lesson: lesson,
           endDate: endDate,
           teamId: storedTeamId,
-          accountId: accountId,
+          isPersonal,
+          // also owner of personal event (personal requires account)
           authorAccountId: creatorAccountId,
           lastEditorAccountId: creatorAccountId,
           createdAt: BigInt(Date.now())
@@ -269,7 +272,7 @@ export const eventService = {
     }
 
     // invalidate cache
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), ownerAccountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
     await saveDemoEvent(eventId, session);
@@ -295,17 +298,18 @@ export const eventService = {
     // load current ownership to authorize the edit and know which caches to bust
     const existing = await prisma.event.findFirst({
       where: { eventId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
       throwError("Not Found", 404, "Event not found");
     }
+    const oldOwnerAccountId = personalOwnerId(existing);
 
     // authorize against the CURRENT state (who may touch this row)
-    await authorizeEventMutation(existing.accountId, session);
+    await authorizeEventMutation(oldOwnerAccountId, session);
     // authorize against the TARGET state and resolve the new owner/team (allows toggling)
-    const { accountId: newAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
+    const { ownerAccountId: newOwnerAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
 
     try {
       const updated = await prisma.event.updateMany({
@@ -321,8 +325,11 @@ export const eventService = {
           lesson: lesson,
           endDate: endDate,
           teamId: storedTeamId,
-          accountId: newAccountId,
-          // author stays; null after anonymous edit
+          isPersonal,
+          // whoever makes shared event personal becomes author
+          // otherwise author stays (undefined = unchanged)
+          authorAccountId: newOwnerAccountId ?? undefined,
+          // null after anonymous edit
           lastEditorAccountId: session.account?.accountId ?? null
         }
       });
@@ -347,8 +354,8 @@ export const eventService = {
     }
 
     // bust every partition this edit could have touched (old owner + new owner/shared)
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existing.accountId?.toString());
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), newAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), oldOwnerAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), newOwnerAccountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
     await saveDemoEvent(eventId, session);
@@ -362,15 +369,16 @@ export const eventService = {
 
     const existing = await prisma.event.findFirst({
       where: { eventId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
       throwError("Not Found", 404, "Event not found");
     }
+    const ownerAccountId = personalOwnerId(existing);
 
     // owner may delete personal; editor may delete shared
-    await authorizeEventMutation(existing.accountId, session);
+    await authorizeEventMutation(ownerAccountId, session);
 
     await prisma.event.deleteMany({
       where: {
@@ -378,7 +386,7 @@ export const eventService = {
         classId
       }
     });
-    await announceEventRemoval(classId, existing.accountId);
+    await announceEventRemoval(classId, ownerAccountId);
     await saveDemoEvent(eventId, session);
   },
 

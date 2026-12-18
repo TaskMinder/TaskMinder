@@ -34,6 +34,7 @@ All changes are grouped by type and the latest version appears first.
 
 ### Changed
 * chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
+* refactor(homework/events): return `isPersonal` instead of `accountId`; the owner of a personal item is its `authorAccountId`
 * chore(subject): rename teacher salutation values from m/w/d to m/f/d
 * chore(packages): bump packages (npm, vendor, docker)
 
