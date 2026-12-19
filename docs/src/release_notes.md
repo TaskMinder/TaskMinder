@@ -8,7 +8,6 @@ All changes are grouped by type and the latest version appears first.
 
 ### Breaking Changes
 * chore(deploy): require docker secrets `brevo_api_key.txt` and `moderation_password.txt`, moderation panel served at `moderation.<domain>`
-* chore(security): replace CSRF token with `Sec-Fetch-Site`/`Origin` check
 
 ### Added
 * feat(report): let class members (also anonymous) report shared items, accounts and their class
@@ -31,8 +30,10 @@ All changes are grouped by type and the latest version appears first.
 * fix(demo): find the demo class only by its class code, not by the name "Demo" any class can have
 * fix(settings): show the saved default role instead of always "Mitglied"
 * fix(upload): hide buttons for upload requests and duplicating files from members without edit permission
+* fix(api): 400 for ids, dates and other numbers that are not integers
 
 ### Changed
+* chore(security): replace CSRF token with `Sec-Fetch-Site`/`Origin` check
 * chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
 * refactor(homework/events): return `isPersonal` instead of `accountId`; the owner of a personal item is its `authorAccountId`
 * chore(subject): rename teacher salutation values from m/w/d to m/f/d

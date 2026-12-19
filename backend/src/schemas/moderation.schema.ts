@@ -11,7 +11,7 @@ export const loginSchema = z.object({
 
 export const getReportSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -19,8 +19,8 @@ export const getReportSchema = z.object({
 
 export const getReportFileSchema = z.object({
   params: z.object({
-    id: z.coerce.number(),
-    fileId: z.coerce.number()
+    id: z.coerce.number().int(),
+    fileId: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -36,7 +36,7 @@ const rotateClassCodeField = { rotateClassCode: z.boolean().optional() };
 
 export const resolveReportSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.discriminatedUnion("action", [
@@ -54,7 +54,7 @@ export const resolveReportSchema = z.object({
 
 export const unbanAccountSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()

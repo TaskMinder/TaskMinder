@@ -6,7 +6,7 @@ export const createReportSchema = z.object({
   query: z.object({}),
   body: z.strictObject({
     targetType: z.enum(ReportTargetType),
-    targetId: z.coerce.number(),
+    targetId: z.coerce.number().int().positive(),
     category: z.enum(ReportCategory),
     description: z.string().trim().max(1000).optional(),
     contactEmail: z.email().max(254).optional()

@@ -11,40 +11,40 @@ export const addEventSchema = z.object({
   params: z.object({}),
   query: z.object({}),
   body: z.strictObject({
-    eventTypeId: z.coerce.number(),
+    eventTypeId: z.coerce.number().int(),
     name: z.string().trim().min(1).max(256),
     description: z.string().trim().min(1).max(1024).nullable().or(z.literal("")),
-    startDate: z.coerce.number(),
+    startDate: z.coerce.number().int(),
     lesson: z.string().trim().min(1).nullable().or(z.literal("")),
     endDate: z.preprocess(val => {
       if (val === "") return null;
       return val;
-    }, z.coerce.number().nullable()),
-    teamId: z.coerce.number(),
+    }, z.coerce.number().int().nullable()),
+    teamId: z.coerce.number().int(),
     isPersonal: isPersonalField
   })
 });
 
 export const editEventSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
-    eventTypeId: z.coerce.number(),
+    eventTypeId: z.coerce.number().int(),
     name: z.string().trim().min(1).max(256),
     description: z.string().trim().min(1).max(1024).nullable().or(z.literal("")),
-    startDate: z.coerce.number(),
+    startDate: z.coerce.number().int(),
     lesson: z.string().trim().min(1).nullable().or(z.literal("")),
-    endDate: z.coerce.number().nullable(),
-    teamId: z.coerce.number(),
+    endDate: z.coerce.number().int().nullable(),
+    teamId: z.coerce.number().int(),
     isPersonal: isPersonalField
   })
 });
 
 export const deleteEventSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -52,7 +52,7 @@ export const deleteEventSchema = z.object({
 
 export const pinEventSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
@@ -66,7 +66,7 @@ export const setEventTypesSchema = z.object({
   body: z.strictObject({
     eventTypes: z.array(
       z.object({
-        eventTypeId: z.union([z.literal(""), z.coerce.number()]),
+        eventTypeId: z.union([z.literal(""), z.coerce.number().int()]),
         name: z.string().trim().min(1).max(256),
         color: z.string().regex(/^#[0-9a-fA-F]{6}$/)
       })

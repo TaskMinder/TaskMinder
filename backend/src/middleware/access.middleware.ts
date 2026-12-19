@@ -2,9 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { Session, SessionData } from "express-session";
 import { prisma } from "../config/prisma.js";
 import { redisClient } from "../config/redis.js";
-import { banStatement } from "../utils/moderation.statements.js";
 import { throwError } from "../utils/common.functions.js";
-import type { DecisionGround } from "../prisma/generated/prisma/enums.js";
 
 export const ROLES = {
   MEMBER: 0,
@@ -14,7 +12,6 @@ export const ROLES = {
 } as const;
 
 type AccessRequirement = "ACCOUNT" | "CLASS" | "MODERATOR" | keyof typeof ROLES;
-type BanFields = { bannedAt: bigint | null; banGround: DecisionGround | null; banReason: string | null };
 
 export default function checkAccess(requirements: AccessRequirement[], { allowBanned = false } = {}) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -58,7 +55,7 @@ async function checkAccountAccess(req: Request, allowBanned: boolean): Promise<v
   // not cached: deletion and bans apply at once
   const account = await prisma.account.findUnique({
     where: { accountId: req.session.account.accountId },
-    select: { deletedAt: true, bannedAt: true, banGround: true, banReason: true }
+    select: { deletedAt: true, bannedAt: true }
   });
 
   // account was deleted, invalid session
@@ -76,7 +73,7 @@ async function checkAccountAccess(req: Request, allowBanned: boolean): Promise<v
       delete req.session.classId;
       return;
     }
-    throwBanned(account, req.session);
+    throwBanned(req.session);
   }
 }
 
@@ -152,7 +149,7 @@ export async function assertPermissionLevel(
     });
 
     if (!joined) {
-      // a ban removes the account from its class: 403 with statement of reasons, login stays
+      // a ban removes the account from its class: 403, login stays
       await assertNotBanned(session);
       // session is stale or tampered
       delete session.account;
@@ -191,34 +188,33 @@ export async function assertPermissionLevel(
   }
 }
 
-// banned account keeps login but no class, so it cannot stay on as anonymous member after logout
-function throwBanned(ban: BanFields, session: Session & Partial<SessionData>): never {
+function throwBanned(session: Session & Partial<SessionData>): never {
+  // no class (cannot stay as anonymous member after logout)
   delete session.classId;
-  throwError("Forbidden", 403, banStatement({ bannedAt: Number(ban.bannedAt), banGround: ban.banGround, banReason: ban.banReason }));
+  // statement of reasons is on /banned (built by client from ban fields of /auth)
+  throwError("Forbidden", 403, "Your account has been banned. Reload the page to see the reason");
 }
 
-// ban of the session's account; null when logged out or not banned. Deleted account counts as not banned, as in getAuth
-export async function findSessionBan(session: Session & Partial<SessionData>): Promise<BanFields | null> {
+// false when logged out. Deleted account counts as not banned, as in getAuth
+export async function isSessionBanned(session: Session & Partial<SessionData>): Promise<boolean> {
   if (!session.account) {
-    return null;
+    return false;
   }
-  return await prisma.account.findFirst({
-    where: { accountId: session.account.accountId, deletedAt: null, bannedAt: { not: null } },
-    select: { bannedAt: true, banGround: true, banReason: true }
-  });
+  return await prisma.account.count({
+    where: { accountId: session.account.accountId, deletedAt: null, bannedAt: { not: null } }
+  }) > 0;
 }
 
-// for /join and accounts without class: 403 with statement of reasons
+// for /join and accounts without class
 export async function assertNotBanned(session: Session & Partial<SessionData>): Promise<void> {
-  const ban = await findSessionBan(session);
-  if (ban !== null) {
-    throwBanned(ban, session);
+  if (await isSessionBanned(session)) {
+    throwBanned(session);
   }
 }
 
 // for pages only: browser would show the 403 of checkAccess as plain text
 export async function redirectBanned(req: Request, res: Response, next: NextFunction): Promise<void> {
-  if (await findSessionBan(req.session) !== null) {
+  if (await isSessionBanned(req.session)) {
     delete req.session.classId;
     return res.redirect(302, "/banned");
   }

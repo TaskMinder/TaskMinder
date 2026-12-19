@@ -10,7 +10,7 @@ export const getUploadMetadataSchema = z.object({
 export const getUploadFileSchema = z.object({
   // omit body due to GET request
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({
     action: z.enum(["download", "preview"])
@@ -24,26 +24,26 @@ export const uploadFileSchema = z.object({
     uploadName: z.string().trim().min(1).max(256),
     uploadDescription: z.string().trim().min(1).max(1024).nullable().or(z.literal("")),
     uploadType: z.enum(FileTypes),
-    teamId: z.coerce.number()
+    teamId: z.coerce.number().int()
   })
 });
 
 export const editUploadSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
     uploadName: z.string().trim().min(1).max(256),
     uploadDescription: z.string().trim().min(1).max(1024).nullable().or(z.literal("")),
     uploadType: z.enum(FileTypes),
-    teamId: z.coerce.number()
+    teamId: z.coerce.number().int()
   })
 });
 
 export const deleteUploadSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -51,7 +51,7 @@ export const deleteUploadSchema = z.object({
 
 export const pinUploadSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
@@ -64,13 +64,13 @@ export const addUploadRequestSchema = z.object({
   query: z.object({}),
   body: z.strictObject({
     uploadRequestName: z.string().trim().min(1).max(255),
-    teamId: z.coerce.number()
+    teamId: z.coerce.number().int()
   })
 });
 
 export const deleteUploadRequestSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()

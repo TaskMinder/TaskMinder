@@ -32,7 +32,7 @@ This documentation describes all database tables defined in the current Prisma s
 - Usernames might contain real names or other identifying information.
 - Password security is critically dependent on the strength and implementation of the hashing algorithm.
 - Personal data (`username`, `password`) is retained after the user has initiated deletion, creating a risk if the cleanup process fails.
-- `bannedAt`, `banGround` and `banReason` are a moderation decision about the user and are deleted with the account. A banned account can still log in, log out and delete itself; everything else is refused with the statement of reasons.
+- `bannedAt`, `banGround` and `banReason` are a moderation decision about the user and are deleted with the account. A banned account can still log in, log out and delete itself; everything else is refused with 403. `/auth` gives it `bannedAt`, `basis` (the stored `banGround`) and `reason` (`banReason`), from which the client writes the statement.
 
 **Solutions**:
 
@@ -303,7 +303,7 @@ This documentation describes all database tables defined in the current Prisma s
 - **Visibility**: class members cannot see reports; the API returns author and last editor ids, clients name only current class members. Operator mails about reports hold only report counts, never content.
 - **Panel**: shared password, 3-hour login; each login and decision is logged with IP address and a hash of the panel session id.
 - **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; usernames with one are refused (422). No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
-- **Decisions and appeals**: made by a person; the decision mail and ban message state decision, ground, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
+- **Decisions and appeals**: made by a person; the decision mail and ban page state decision, ground, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
 
 ### 11. MailQueue Table
 
@@ -398,8 +398,8 @@ To maintain and improve our service quality, we collect certain telemetry data, 
 
 ---
 
-- **Document Version:** 2.7
+- **Document Version:** 2.8
 - **Stable Version Alignment:** v2.4.0
-- **Last Updated:** December 4th, 2026
-- **Next Scheduled Review:** Quarterly – December 31st, 2026
+- **Last Updated:** December 19th, 2026
+- **Next Scheduled Review:** Quarterly – March 31st, 2027
 - **Technical Contact:** [info@taskminder.de](mailto:info@taskminder.de)

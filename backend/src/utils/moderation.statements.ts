@@ -1,7 +1,7 @@
 import { APP_URL, SUPPORT_EMAIL } from "../config/mail.js";
 import type { DecisionGround, ModerationAction, ReportCategory } from "../prisma/generated/prisma/enums.js";
 
-// decision mails to reporters (DSA Art. 16(5)) and statement of reasons for bans (Art. 17): decision, ground,
+// decision mails to reporters (DSA Art. 16(5)): decision, ground,
 // made by a person after a report, how to appeal, court stays open (Art. 17(3)(f)).
 // no appeal deadline: Art. 20 does not apply to micro and small providers (Art. 19(1))
 
@@ -87,14 +87,4 @@ export function reporterReceiptMail(reportId: number, category: ReportCategory, 
       "Dein TaskMinder-Team"
     ].join("\n\n")
   };
-}
-
-// DSA Art. 17, shown on every request of banned account
-export function banStatement(account: { bannedAt: number; banGround: DecisionGround | null; banReason: string | null }): string {
-  return [
-    `Dein Konto wurde am ${formatDate(account.bannedAt)} gesperrt. Die Sperre gilt für ganz TaskMinder, bis wir sie aufheben.`,
-    groundAndReason(account.banGround, account.banReason).join("\n"),
-    "Die Entscheidung beruht auf einer Meldung und wurde vom Moderationsteam geprüft.",
-    appealParagraph("deinen Nutzernamen", false)
-  ].filter(paragraph => paragraph !== "").join("\n\n");
 }

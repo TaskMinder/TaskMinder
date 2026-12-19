@@ -28,7 +28,7 @@ import { prefetchSubstitutionDataForAllClasses } from "./services/substitution.s
 import { sendOpenReportDigest } from "./services/report.service.js";
 import { resetDemoClass } from "./services/demo.service.js";
 import { processMailQueue } from "./utils/mail.queue.js";
-import checkAccess, { findSessionBan, redirectBanned } from "./middleware/access.middleware.js";
+import checkAccess, { isSessionBanned, redirectBanned } from "./middleware/access.middleware.js";
 import { ErrorHandler } from "./middleware/error.middleware.js";
 import { loggerMiddleware } from "./middleware/logger.middleware.js";
 import { metricsMiddleware } from "./middleware/metrics.middleware.js";
@@ -119,7 +119,7 @@ app.get("/bootstrap", authLimiter, async (req, res, next) => {
     const version = MAX_VERSION;
     
     res.set("Cache-Control", "no-store");
-    res.status(200).json({ maintenance: false, classJoined: auth.classJoined, version, cacheEnabled, ban: auth.ban ?? null });
+    res.status(200).json({ maintenance: false, classJoined: auth.classJoined, version, cacheEnabled });
   }
   catch (error) {
     next(error);
@@ -139,7 +139,7 @@ const pagesPath = path.join(__dirname, "..", "..", "frontend", "dist", "pages");
 app.get(["/join", "/main", "/homework", "/events", "/uploads"], redirectBanned);
 
 app.get("/banned", async (req, res) => {
-  if (await findSessionBan(req.session) === null) {
+  if (! await isSessionBanned(req.session)) {
     return res.redirect(302, "/join");
   }
   res.sendFile(path.join(pagesPath, "banned", "banned.html"));

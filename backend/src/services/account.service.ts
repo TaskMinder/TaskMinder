@@ -11,9 +11,9 @@ import {
 } from "../schemas/account.schema.js";
 import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
-import { banStatement } from "../utils/moderation.statements.js";
 import { throwError } from "../utils/common.functions.js";
 import { isDemoClass } from "./demo.service.js";
+import type { DecisionGround } from "../prisma/generated/prisma/enums.js";
 
 const SALTROUNDS = 10;
 
@@ -30,7 +30,9 @@ export default {
       };
       permissionLevel?: number;
       isDemoClass?: boolean;
-      ban?: { bannedAt: number; statement: string };
+      // reason: only what moderator wrote
+      // (client writes rest of statement)
+      ban?: { bannedAt: number; basis: DecisionGround | null; reason: string | null };
     };
 
     if (!session) {
@@ -58,8 +60,7 @@ export default {
         // banned account stays logged in without class: can log out, delete itself and read the statement
         if (accountInDb.bannedAt !== null) {
           delete session.classId;
-          const bannedAt = Number(accountInDb.bannedAt);
-          res.ban = { bannedAt, statement: banStatement({ ...accountInDb, bannedAt }) };
+          res.ban = { bannedAt: Number(accountInDb.bannedAt), basis: accountInDb.banGround, reason: accountInDb.banReason };
           return res;
         }
       }

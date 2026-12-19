@@ -6,7 +6,7 @@ export const setSubjectsSchema = z.object({
   body: z.strictObject({
     subjects: z.array(
       z.object({
-        subjectId: z.union([z.literal(""), z.coerce.number()]),
+        subjectId: z.union([z.literal(""), z.coerce.number().int()]),
         subjectNameLong: z.string().trim().min(1).max(256),
         subjectNameShort: z.string().trim().min(1).max(256),
         subjectNameSubstitution: z.array(z.string()).nullable(),
@@ -14,7 +14,7 @@ export const setSubjectsSchema = z.object({
         teacherNameLong: z.string().trim().min(1).max(256),
         teacherNameShort: z.string().trim().min(1).max(256),
         teacherNameSubstitution: z.array(z.string()).nullable(),
-        teamId: z.coerce.number()
+        teamId: z.coerce.number().int()
       })
     )
   })
