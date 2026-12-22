@@ -10,15 +10,15 @@ const TERMS_URL = `${APP_URL}/about#terms-of-use`;
 const DECISION_LABELS: Record<ModerationAction, string> = {
   dismiss: "Wir sehen keinen Verstoß",
   remove: "Wir haben die relevanten Inhalte gelöscht",
-  ban: "Wir haben das relevante Konto gesperrt",
-  remove_and_ban: "Wir haben die relevanten Inhalte gelöscht und das zugehörige Konto gesperrt",
+  ban: "Wir haben den relevanten Account gesperrt",
+  remove_and_ban: "Wir haben die relevanten Inhalte gelöscht und den zugehörigen Account gesperrt",
   rotate_class_code: "Wir haben den Klassencode geändert"
 };
 
 // content was deleted before the decision
 const ALREADY_DELETED_LABELS: Partial<Record<ModerationAction, string>> = {
   remove: "Die relevanten Inhalte waren bereits gelöscht",
-  remove_and_ban: "Die relevanten Inhalte waren bereits gelöscht und wir haben das zugehörige Konto gesperrt"
+  remove_and_ban: "Die relevanten Inhalte waren bereits gelöscht und wir haben den zugehörigen Account gesperrt"
 };
 
 const GROUND_LABELS: Record<DecisionGround, string> = {

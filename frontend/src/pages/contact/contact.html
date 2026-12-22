@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta name="robots" content="noindex, follow" />
+  </head>
+
+  <body>
+    <div id="app-scroll">
+      <div class="container" id="app">
+        <h2>Kontaktiere uns</h2>
+        <div class="mb-2">
+          Bitte wähle dein Anliegen. Nichts passendes dabei? Kontaktiere uns über <a href="mailto:info@taskminder.de">info@taskminder.de</a>.
+        </div>
+
+        <div class="btn-group w-100 mb-3" id="contact-concern">
+          <input type="radio" class="btn-check" name="contact-concern" id="contact-concern-report" />
+          <label class="btn btn-outline-danger fw-semibold" for="contact-concern-report">
+            <i class="fas fa-flag me-2" aria-hidden="true"></i>Inhalt melden
+          </label>
+
+          <input type="radio" class="btn-check" name="contact-concern" id="contact-concern-bug" />
+          <label class="btn btn-outline-warning fw-semibold" for="contact-concern-bug">
+            <i class="fas fa-bug me-2" aria-hidden="true"></i>Fehler melden
+          </label>
+
+          <input type="radio" class="btn-check" name="contact-concern" id="contact-concern-feedback" />
+          <label class="btn btn-outline-success fw-semibold" for="contact-concern-feedback">
+            <i class="fas fa-lightbulb me-2" aria-hidden="true"></i>Feedback geben
+          </label>
+        </div>
+
+        <div class="contact-form" id="report-form">
+          <div class="alert alert-danger p-2 ds-flex align-items-center gap-2" id="report-no-target">
+            <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
+            <span class="d-block">
+              Bitte gehe in die entsprechende Übersicht, wo du den Inhalt gefunden hast. Klicke dort auf die drei Punkte und wähle "Melden" aus.
+            </span>
+          </div>
+
+          <div id="report-form-body">
+            <div class="alert alert-primary p-2 w-100">
+              Dir ist ein unangemessener Inhalt auf TaskMinder aufgefallen? Melde ihn hier und wir werden uns schnellstmöglich darum kümmern,
+              ihn zu entfernen und Maßnahmen gegen den Ersteller zu ergreifen.
+            </div>
+
+            <div class="mb-3">
+              <label for="report-category" class="form-label">Wähle aus, von welcher Art der Inhalt ist.</label>
+              <select class="form-select" id="report-category">
+                <option value="illegal">Verherrlichung von Straftaten / Illegale Inhalte</option>
+                <option value="harassment">Mobbing / Beleidigung / Belästigung</option>
+                <option value="hate">Hassrede gegen Personengruppen / Rassismus / Sexismus / Antisemitismus</option>
+                <option value="sexual">Pornografie / Nacktheit / Sexuelle Inhalte</option>
+                <option value="spam">Spam (unnötiger Inhalt mehrfach verbreitet)</option>
+                <option value="privacy">Veröffentlichung persönlicher Daten / Verletzung des Rechts am eigenen Bild</option>
+                <option value="other" selected>Sonstiges</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label for="report-description" class="form-label">Beschreibe uns, warum der Inhalt problematisch ist (optional)</label>
+              <textarea type="text" class="form-control" id="report-description" rows="5"></textarea>
+            </div>
+
+            <button class="btn btn-primary w-100 fw-bold" id="report-submit">Abschicken</button>
+          </div>
+        </div>
+
+        <div class="contact-form" id="bug-form">
+          <div class="alert alert-primary p-2 w-100">
+            Du hast einen Fehler in TaskMinder gefunden? Dann bist du hier richtig!
+          </div>
+
+          <div class="mb-3">
+            <label for="bug-title" class="form-label">Gib dem Fehler eine kurze Überschrift</label>
+            <input type="text" class="form-control bug-input" id="bug-title" />
+          </div>
+
+          <div class="mb-3">
+            <label for="bug-description" class="form-label">
+              Beschreibe den Fehler möglichst genau. Teile uns die einzelnen Schritte mit, wie wir ihn selber reproduzieren können.
+            </label>
+            <textarea type="text" class="form-control bug-input" id="bug-description" rows="5"></textarea>
+          </div>
+
+          <div class="alert alert-primary p-2 w-100">
+            Wenn du Bilder oder Dateien anhängen möchtest, schreibe uns bitte eine E-Mail oder
+            <a href="https://github.com/TaskMinder/TaskMinder/issues">erstelle einen GitHub-Issue</a>.
+          </div>
+
+          <button class="btn btn-primary w-100 fw-bold" disabled id="bug-submit">Abschicken</button>
+        </div>
+
+        <div class="contact-form" id="feedback-form">
+          <div class="alert alert-primary p-2 w-100">
+            Du hast eine Idee oder einen Wunsch für neue Funktionen in TaskMinder oder möchtest uns etwas anderes mitteilen? Dann bist du hier richtig!
+          </div>
+
+          <div class="mb-3">
+            <label for="feedback-title" class="form-label">Gib deinem Feedback eine kurze Überschrift</label>
+            <input type="text" class="form-control feedback-input" id="feedback-title" />
+          </div>
+
+          <div class="mb-3">
+            <label for="feedback-description" class="form-label">Beschreibe dein Feedback</label>
+            <textarea type="text" class="form-control feedback-input" id="feedback-description" rows="5"></textarea>
+          </div>
+
+          <button class="btn btn-primary w-100 fw-bold" disabled id="feedback-submit">Abschicken</button>
+        </div>
+
+        <div class="ds-flex flex-column flex-md-row align-items-md-center gap-1 gap-md-2 mt-3" id="attach-email-wrapper">
+          <div class="form-check text-md-nowrap">
+            <input class="form-check-input" type="checkbox" id="attach-email-check">
+            <label class="form-check-label" for="attach-email-check">
+              Ich möchte an diese E-Mail-Adresse Antworten erhalten:
+            </label>
+          </div>
+
+          <div class="ms-4 ms-md-0 flex-grow-1">
+            <input class="form-control" type="email" id="attach-email" placeholder="E-Mail angeben">
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

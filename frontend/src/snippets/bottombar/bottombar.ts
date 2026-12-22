@@ -6,9 +6,10 @@ function calculateHeight(): void {
   $("body").css("--bottombar-height", height + "px");
 }
 
-export async function init(): Promise<void> {
+export function init(): Promise<void> {
   siteName = getSite();
   $(".bottombar-link").removeClass("bottombar-current-link").filter(`[href="/${siteName}"]`).addClass("bottombar-current-link");
+  return Promise.resolve();
 }
 
 calculateHeight();

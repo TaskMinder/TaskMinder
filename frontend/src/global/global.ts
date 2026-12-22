@@ -63,6 +63,7 @@ export function isValidSite(site: string): boolean {
     "404",
     "about",
     "banned",
+    "contact",
     "events",
     "homework",
     "join",
@@ -311,7 +312,13 @@ export function $cloneTemplate(selector: string, settings?: {id?: string, dataId
   }
 
   if (disabled !== undefined) {
-    children.find("[disabled]").addBack("[disabled]").attr("disabled", disabled ? "" : null);
+    children.find("[disabled]").addBack("[disabled]").each(function () {
+    if (disabled) {
+      $(this).attr("disabled", "");
+    } else {
+      $(this).removeAttr("disabled");
+    }
+  });
   }
   return children;
 }
@@ -1138,12 +1145,17 @@ export async function ajax(method: string, url: string, options?: AjaxOptions): 
         responseText: text
       };
 
-      if (res.status === 500) {
-        $("#error-server-toast").toast("show");
-        throw error;
+      if (res.status === 403 && text === "Your account has been banned") {
+        if (!isSite("banned")) {
+          location.href = "/banned"
+        }
       }
       else if (res.status === 413 && text === "NGINX request size limit exceeded") {
         $("#nginx-size-limit-toast").toast("show");
+        throw error;
+      }
+      else if (res.status === 500) {
+        $("#error-server-toast").toast("show");
         throw error;
       }
       else if (res.status === 503) {
@@ -1204,7 +1216,9 @@ export async function renderAll(): Promise<void> {
 let setRenderOnUserChangeListener = false;
 
 export async function reloadAll(): Promise<void> {
-  for (const d of socketDataAccessors) await d.reload({ silent: true });
+  if (user.classJoined) {
+    await Promise.all(socketDataAccessors.map(d => d.reload({ silent: true })))
+  }
   await renderAll();
 }
 
@@ -1426,6 +1440,7 @@ export const user = {
   isDemoVisitor: false as boolean,
   classId: 0 as number,
   accountId: 0 as number,
+  ban: null as { bannedAt: number, basis: "terms" | "illegal", reason: string } | null,
   changeEvents: 0,
 
   _eventListeners: {} as Record<UserEventName, UserEventCallback[]>,
@@ -1445,6 +1460,7 @@ export const user = {
     user.isDemoVisitor = (json.isDemoClass ?? false) && user.permissionLevel < 3;
     user.classId = json.classId;
     user.accountId = json.account?.accountId ?? "";
+    user.ban = json.ban;
 
     await syncOfflineIdentity(user.accountId, user.classId);
     if (json.ban) redirectBanned();

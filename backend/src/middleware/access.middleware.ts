@@ -87,6 +87,7 @@ function checkModeratorAccess(req: Request): void {
 
 async function checkClassAccess(req: Request, res: Response): Promise<void> {
   if (!req.session.classId) {
+    await assertNotBanned(req.session);
     const legacyOrigin = Object.hasOwn(req.query, "legacy_origin") ? "?legacy_origin" : "";
     return res.redirect(302, `/join${legacyOrigin}`);
   }
@@ -192,7 +193,7 @@ function throwBanned(session: Session & Partial<SessionData>): never {
   // no class (cannot stay as anonymous member after logout)
   delete session.classId;
   // statement of reasons is on /banned (built by client from ban fields of /auth)
-  throwError("Forbidden", 403, "Your account has been banned. Reload the page to see the reason");
+  throwError("Forbidden", 403, "Your account has been banned");
 }
 
 // false when logged out. Deleted account counts as not banned, as in getAuth

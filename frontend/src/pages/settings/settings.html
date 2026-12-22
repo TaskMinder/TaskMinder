@@ -446,7 +446,7 @@
                       <div class="d-flex flex-column flex-lg-row align-items-lg-center flex-grow-1">
                         <div class="d-flex gap-2 w-100 w-md-50 pe-3 pe-md-1">
                           <div class="class-member-name d-flex align-items-center gap-1 flex-grow-1"></div>
-                          <label class="d-flex align-items-center gap-1">
+                          <label class="ds-flex align-items-center gap-1">
                             Rolle
                             <select class="form-select form-select-sm class-member-role-input" data-id disabled>
                               <option value="0">Mitglied</option>
@@ -470,7 +470,10 @@
                           <div class="text-danger fw-bold class-member-kicked" data-id>Entfernt</div>
                         </div>
                       </div>
-                      <div>
+                      <div class="d-flex gap-2">
+                        <a class="btn btn-sm btn-sm-square btn-semivisible class-member-report" aria-label="Melden">
+                          <i class="fas fa-flag opacity-75" aria-hidden="true"></i>
+                        </a>
                         <button
                           class="btn btn-sm btn-sm-square btn-danger float-end class-member-kick"
                           data-id
@@ -564,7 +567,7 @@
                           <label>
                             Name
                             <input class="form-control form-control-sm d-inline w-fit-content team-name-input" type="text" data-id disabled />
-                            <div class="invalid-feedback">Teamnamen dürfen nicht leer sein!</div>
+                            <div class="invalid-feedback"></div>
                           </label>
                         </div>
                         <div class="team-changes mt-2 mt-lg-0 ms-lg-2" data-id>
@@ -735,7 +738,7 @@
                             <b>Fach</b>
                             <label class="d-flex align-items-center gap-1 flex-grow-1 justify-content-between flex-wrap">
                               Name
-                              <datalist-input
+                              <datalist-input data-id disabled
                                 class="form-control-sm d-inline subject-name-long-input w-50 w-lg-fit-content flex-grow-lg-1"
                                 options="Altgriechisch, Biologie, Chemie, Deutsch, Englisch, Ethik, Evangelisch, Französisch, Geographie, Geschichte,
                                 Informatik, Italienisch, Katholisch, Kunst, Latein, Mathe, Musik, Natur und Technik, Physik, Politik und Gesellschaft,
@@ -952,14 +955,15 @@
                           </button>
                         </div>
                       </div>
-                      <label class="d-flex align-items-center gap-1 justify-content-between">
+                      <label class="d-flex align-items-center gap-1 justify-content-between flex-wrap">
                         Von
                         <input class="lesson-time lesson-start-time form-control form-control-sm w-75" type="time" />
+                        <div class="invalid-feedback">Die Stunde muss eine Startzeit haben!</div>
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between flex-wrap">
                         Bis
                         <input class="lesson-time lesson-end-time form-control form-control-sm w-75" type="time" />
-                        <div class="invalid-feedback">Die Endzeit muss nach der Startzeit liegen!</div>
+                        <div class="invalid-feedback"></div>
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between">
                         Fach

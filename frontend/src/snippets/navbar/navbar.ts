@@ -253,7 +253,7 @@ let demoResetTimer: NodeJS.Timeout | undefined;
 
 function updateDemoResetCountdown(): void {
   const timeLeft = DEMO_RESET_INTERVAL - Date.now() % DEMO_RESET_INTERVAL;
-  $("#demo-reset-countdown").text(`${Math.ceil(timeLeft / 60_000)} min`);
+  $("#demo-reset-countdown").text(`${Math.ceil(timeLeft / 60_000)}min`);
 }
 
 $(() => {

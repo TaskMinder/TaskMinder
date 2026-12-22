@@ -169,6 +169,10 @@ app.get("/about", (req, res) => {
   res.sendFile(path.join(pagesPath, "about", "about.html"));
 });
 
+app.get("/contact", (req, res) => {
+  res.sendFile(path.join(pagesPath, "contact", "contact.html"));
+});
+
 app.use("/stats", statistics);
 
 // Development only route; in production the panel host serves the page at /

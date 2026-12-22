@@ -25,7 +25,8 @@ async function buildDirectory(src, dest) {
       const titleMap = {
         404: "Nicht gefunden",
         about: "Über",
-        banned: "Konto gesperrt",
+        banned: "Account gesperrt",
+        contact: "Kontakt",
         events: "Ereignisse",
         feedback: "Feedback",
         homework: "Hausaufgaben",

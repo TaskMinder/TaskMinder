@@ -79,9 +79,9 @@ type SingleEventData = {
   lesson: string | null;
   teamId: number;
   isPinned: boolean;
-  accountId: number | null;
-  authorName: string | null;
-  lastEditorName: string | null;
+  isPersonal: boolean;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
 };
 type EventData = SingleEventData[];
 
@@ -101,9 +101,9 @@ type SingleHomeworkData = {
   submissionDate: string;
   teamId: number;
   isPinned: boolean;
-  accountId: number | null;
-  authorName: string | null;
-  lastEditorName: string | null;
+  isPersonal: boolean;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
 };
 type HomeworkData = SingleHomeworkData[];
 
@@ -214,8 +214,8 @@ type SingleUploadData = {
   teamId: number;
   status: string;
   errorReason: string | null;
-  accountName: string | null;
-  lastEditorName: string | null;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
   filesCount: number;
   createdAt: string;
   isPinned: boolean;

@@ -146,7 +146,8 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
 const titleMap = {
   404: "Nicht gefunden",
   about: "Über",
-  banned: "Konto gesperrt",
+  banned: "Account gesperrt",
+  contact: "Kontakt",
   events: "Ereignisse",
   homework: "Hausaufgaben",
   join: "Beitreten",

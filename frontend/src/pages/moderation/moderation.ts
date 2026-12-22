@@ -65,9 +65,9 @@ type ReportDetails = {
 };
 
 const BAN = {
-  hint: "Sperrt das Konto für ganz TaskMinder und entfernt es aus seiner Klasse. Hat die Klasse dann keinen Admin, wird das längste Mitglied Admin.",
-  reason: "Pflicht: Das gesperrte Konto und Melder mit E-Mail-Adresse lesen sie.",
-  rotate: "Sonst kann das gesperrte Konto sich abmelden und anonym weitermachen."
+  hint: "Sperrt den Account für ganz TaskMinder und entfernt es aus seiner Klasse. Hat die Klasse dann keinen Admin, wird das längste Mitglied Admin.",
+  reason: "Pflicht: Der gesperrte Account und Melder mit E-Mail-Adresse lesen sie.",
+  rotate: "Sonst kann der gesperrte Account sich abmelden und anonym weitermachen."
 };
 
 // done: label of a made decision, reason: who reads the reason, confirm: before decisions the panel cannot undo,
@@ -78,7 +78,7 @@ const ACTIONS: Record<ModerationAction, {
   dismiss: {
     label: "Keine Maßnahme",
     done: "Keine Maßnahme",
-    hint: "Inhalt und Konto bleiben unverändert.",
+    hint: "Inhalt und Account bleiben unverändert.",
     reason: "Optional: Melder mit E-Mail-Adresse bekommen sie.",
     button: "btn-secondary"
   },
@@ -91,14 +91,14 @@ const ACTIONS: Record<ModerationAction, {
     confirm: "Inhalt wirklich löschen?",
     rotate: "Sinnvoll, wenn der Inhalt anonym erstellt oder bearbeitet wurde."
   },
-  ban: { ...BAN, label: "Konto sperren", done: "Konto gesperrt", button: "btn-danger", confirm: "Konto wirklich sperren?" },
+  ban: { ...BAN, label: "Account sperren", done: "Account gesperrt", button: "btn-danger", confirm: "Account wirklich sperren?" },
   remove_and_ban: {
     ...BAN,
     label: "Löschen und sperren",
     done: "Gelöscht und gesperrt",
     hint: `Löscht den Inhalt. ${BAN.hint}`,
     button: "btn-danger",
-    confirm: "Inhalt wirklich löschen und Konto sperren?"
+    confirm: "Inhalt wirklich löschen und Account sperren?"
   },
   rotate_class_code: {
     label: "Klassencode ändern",
@@ -146,7 +146,7 @@ const TARGET_TYPE_LABELS: Record<string, string> = {
   homework: "Hausaufgabe",
   event: "Ereignis",
   upload: "Datei",
-  account: "Konto",
+  account: "Account",
   class: "Klasse"
 };
 
