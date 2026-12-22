@@ -13,7 +13,7 @@ import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { throwError } from "../utils/common.functions.js";
 import { isDemoClass } from "./demo.service.js";
-import type { DecisionGround } from "../prisma/generated/prisma/enums.js";
+import type { DecisionBasis } from "../prisma/generated/prisma/enums.js";
 
 const SALTROUNDS = 10;
 
@@ -32,7 +32,7 @@ export default {
       isDemoClass?: boolean;
       // reason: only what moderator wrote
       // (client writes rest of statement)
-      ban?: { bannedAt: number; basis: DecisionGround | null; reason: string | null };
+      ban?: { bannedAt: number; basis: DecisionBasis | null; reason: string | null };
     };
 
     if (!session) {
@@ -49,7 +49,7 @@ export default {
     if (session.account) {
       const accountInDb = await prisma.account.findFirst({
         where: { accountId: session.account.accountId, deletedAt: null },
-        select: { accountId: true, username: true, bannedAt: true, banGround: true, banReason: true }
+        select: { accountId: true, username: true, bannedAt: true, banBasis: true, banReason: true }
       });
 
       if (accountInDb) {
@@ -60,7 +60,7 @@ export default {
         // banned account stays logged in without class: can log out, delete itself and read the statement
         if (accountInDb.bannedAt !== null) {
           delete session.classId;
-          res.ban = { bannedAt: Number(accountInDb.bannedAt), basis: accountInDb.banGround, reason: accountInDb.banReason };
+          res.ban = { bannedAt: Number(accountInDb.bannedAt), basis: accountInDb.banBasis, reason: accountInDb.banReason };
           return res;
         }
       }

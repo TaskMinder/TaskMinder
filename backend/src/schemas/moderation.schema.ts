@@ -1,5 +1,5 @@
 import z from "zod";
-import { DecisionGround } from "../prisma/generated/prisma/enums.js";
+import { DecisionBasis } from "../prisma/generated/prisma/enums.js";
 
 export const loginSchema = z.object({
   params: z.object({}),
@@ -26,9 +26,9 @@ export const getReportFileSchema = z.object({
   body: z.unknown()
 });
 
-// restricting actions need ground and reason (DSA Art. 17(3)(d), (e))
+// restricting actions need basis and reason (DSA Art. 17(3)(d), (e))
 const restrictionFields = {
-  ground: z.enum(DecisionGround),
+  basis: z.enum(DecisionBasis),
   reason: z.string().trim().min(1).max(1000)
 };
 

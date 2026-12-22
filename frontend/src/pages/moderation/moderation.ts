@@ -1,6 +1,6 @@
 // Moderation panel, NOT part of the app shell
 type ModerationAction = "dismiss" | "remove" | "ban" | "remove_and_ban" | "rotate_class_code";
-type Ground = "terms" | "illegal";
+type Basis = "terms" | "illegal";
 // timestamps from the database arrive as strings (BigInt)
 type Timestamp = string;
 type AccountInfo = { username: string; deleted: boolean; isDemo: boolean; bannedAt: Timestamp | null } | null;
@@ -21,14 +21,14 @@ type Overview = {
   resolved: {
     reportId: number;
     action: ModerationAction;
-    decisionGround: Ground | null;
+    decisionBasis: Basis | null;
     decisionReason: string | null;
     resolvedAt: Timestamp;
   }[];
   banned: {
     accountId: number;
     username: string;
-    banGround: Ground | null;
+    banBasis: Basis | null;
     banReason: string | null;
     bannedAt: Timestamp;
   }[];
@@ -48,7 +48,7 @@ type ReportDetails = {
     description: string | null;
     snapshot: unknown;
     action: ModerationAction | null;
-    decisionGround: Ground | null;
+    decisionBasis: Basis | null;
     decisionReason: string | null;
     resolvedAt: Timestamp | null;
     createdAt: Timestamp;
@@ -118,7 +118,7 @@ const REMOVE_CLASS_TEXT = {
   confirm: "Hast du den gemeldeten Text schon selbst entfernt? Das Panel löscht ihn nicht."
 };
 
-const GROUND_LABELS: Record<Ground, string> = {
+const BASIS_LABELS: Record<Basis, string> = {
   terms: "Nutzungsbedingungen Nr. 3",
   illegal: "Rechtswidrig"
 };
@@ -355,7 +355,7 @@ function renderOverview(data: Overview): void {
     row.append(
       create("td", "text-nowrap", `#${account.accountId} ${account.username}`),
       create("td", "text-nowrap", formatDateTime(account.bannedAt)),
-      create("td", "text-nowrap", labelOf(GROUND_LABELS, account.banGround)),
+      create("td", "text-nowrap", labelOf(BASIS_LABELS, account.banBasis)),
       create("td", "text-truncate description-cell", account.banReason ?? ""),
       action
     );
@@ -365,7 +365,7 @@ function renderOverview(data: Overview): void {
   fillTable("resolved", data.resolved.map(report => reportRow(report.reportId, [
     create("td", "text-nowrap", formatDateTime(report.resolvedAt)),
     create("td", "text-nowrap", ACTIONS[report.action].done),
-    create("td", "text-nowrap", labelOf(GROUND_LABELS, report.decisionGround)),
+    create("td", "text-nowrap", labelOf(BASIS_LABELS, report.decisionBasis)),
     create("td", "text-truncate description-cell", report.decisionReason ?? "")
   ])));
 }
@@ -462,7 +462,7 @@ function renderReport(data: ReportDetails): void {
     fillFacts("report-decision-facts", [
       ["Entschieden am", formatDateTime(report.resolvedAt!)],
       ["Entscheidung", report.action === null ? "–" : ACTIONS[report.action].done],
-      ["Grund", labelOf(GROUND_LABELS, report.decisionGround)],
+      ["Grund", labelOf(BASIS_LABELS, report.decisionBasis)],
       ["Begründung", report.decisionReason ?? "–"]
     ]);
   }
@@ -513,7 +513,7 @@ function renderDecisionForm(data: ReportDetails): void {
   if (report.editorAccountId !== null && !editorIsAuthor && isBannable(editor)) {
     banTarget.append(new Option(`Letzter Bearbeiter ${accountText(report.editorAccountId, editor)}`, "editor"));
   }
-  byId<HTMLSelectElement>("decision-ground").value = "";
+  byId<HTMLSelectElement>("decision-basis").value = "";
   byId<HTMLTextAreaElement>("decision-reason").value = "";
   toggleAlert("decision-error", false);
   updateDecisionForm();
@@ -529,7 +529,7 @@ function updateDecisionForm(): void {
   const { hint, reason, rotate, button, label } = actionTexts(action);
   byId("decision-action-hint").textContent = hint;
   byId("decision-reason-hint").textContent = reason;
-  byId("decision-ground-group").hidden = action === "dismiss";
+  byId("decision-basis-group").hidden = action === "dismiss";
   byId("decision-ban-group").hidden = !isBanAction(action);
   byId("decision-rotate-group").hidden = rotate === undefined || !currentReport?.actions.includes("rotate_class_code");
   byId("decision-rotate-hint").textContent = rotate ?? "";
@@ -552,12 +552,12 @@ function rotateChecked(): boolean {
 // request body, or message why form cannot be sent yet
 function readDecisionForm(): { body: Record<string, unknown> } | { error: string } {
   const action = selectedAction();
-  const ground = byId<HTMLSelectElement>("decision-ground").value;
+  const basis = byId<HTMLSelectElement>("decision-basis").value;
   const reason = byId<HTMLTextAreaElement>("decision-reason").value.trim();
   if (action === "dismiss") {
     return { body: { action, reason } };
   }
-  if (ground === "") {
+  if (basis === "") {
     return { error: "Wähle einen Grund." };
   }
   if (reason === "") {
@@ -566,7 +566,7 @@ function readDecisionForm(): { body: Record<string, unknown> } | { error: string
   return {
     body: {
       action,
-      ground,
+      basis,
       reason,
       ...(!byId("decision-rotate-group").hidden ? { rotateClassCode: rotateChecked() } : {}),
       ...(isBanAction(action) ? { banTarget: byId<HTMLSelectElement>("decision-ban-target").value } : {})

@@ -87,6 +87,7 @@ function checkModeratorAccess(req: Request): void {
 
 async function checkClassAccess(req: Request, res: Response): Promise<void> {
   if (!req.session.classId) {
+    // 403 on every call, not only first one
     await assertNotBanned(req.session);
     const legacyOrigin = Object.hasOwn(req.query, "legacy_origin") ? "?legacy_origin" : "";
     return res.redirect(302, `/join${legacyOrigin}`);

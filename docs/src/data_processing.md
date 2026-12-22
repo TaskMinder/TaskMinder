@@ -24,7 +24,7 @@ This documentation describes all database tables defined in the current Prisma s
 | createdAt | BigInt    | Account creation timestamp          | -                                                    |
 | deletedAt | BigInt    | Account deletion timestamp          | -                                                    |
 | bannedAt  | BigInt?   | Time of a moderation ban            | Records a moderation decision against the user       |
-| banGround | Enum?     | Ground of a ban: `terms` (terms of use no. 3) or `illegal` | Records a moderation decision against the user |
+| banBasis  | Enum?     | Basis of a ban: `terms` (terms of use no. 3) or `illegal` | Records a moderation decision against the user |
 | banReason | String?   | Statement of reasons shown to the banned user | May describe the user's misconduct          |
 
 **Privacy Concerns**:
@@ -32,7 +32,7 @@ This documentation describes all database tables defined in the current Prisma s
 - Usernames might contain real names or other identifying information.
 - Password security is critically dependent on the strength and implementation of the hashing algorithm.
 - Personal data (`username`, `password`) is retained after the user has initiated deletion, creating a risk if the cleanup process fails.
-- `bannedAt`, `banGround` and `banReason` are a moderation decision about the user and are deleted with the account. A banned account can still log in, log out and delete itself; everything else is refused with 403. `/auth` gives it `bannedAt`, `basis` (the stored `banGround`) and `reason` (`banReason`), from which the client writes the statement.
+- `bannedAt`, `banBasis` and `banReason` are a moderation decision about the user and are deleted with the account. A banned account can still log in, log out and delete itself; everything else is refused with 403. `/auth` gives it `bannedAt`, `basis` (the stored `banBasis`) and `reason` (`banReason`), from which the client writes the statement.
 
 **Solutions**:
 
@@ -286,7 +286,7 @@ This documentation describes all database tables defined in the current Prisma s
 | Report.category / description   | Enum / String | Report reason and free-text explanation (required for a class, names the reported text) | **Free text may contain personal data about others**             |
 | Report.snapshot                 | JSON      | Copy of the reported content (text, subject/team/event type names, file metadata, uploader name; of a class only its name; never file contents) | **Keeps content after it was deleted** |
 | Report.action / decisionReason  | Enum / String | Moderation decision and its reasons                       | -                                                                |
-| Report.decisionGround           | Enum?     | `terms` (terms of use no. 3) or `illegal`; empty for dismissed reports | -                                                       |
+| Report.decisionBasis            | Enum?     | `terms` (terms of use no. 3) or `illegal`; empty for dismissed reports | -                                                       |
 | Report.resolvedAt / createdAt   | BigInt    | Report and decision timestamps; `resolvedAt` is empty while the report is open | -                                               |
 
 **Privacy Concerns**:
@@ -303,7 +303,7 @@ This documentation describes all database tables defined in the current Prisma s
 - **Visibility**: class members cannot see reports; the API returns author and last editor ids, clients name only current class members. Operator mails about reports hold only report counts, never content.
 - **Panel**: shared password, 3-hour login; each login and decision is logged with IP address and a hash of the panel session id.
 - **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; usernames with one are refused (422). No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
-- **Decisions and appeals**: made by a person; the decision mail and ban page state decision, ground, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
+- **Decisions and appeals**: made by a person; the decision mail and ban page state decision, basis, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
 
 ### 11. MailQueue Table
 
@@ -313,7 +313,7 @@ This documentation describes all database tables defined in the current Prisma s
 | :------------------------------ | :-------- | :------------------------------------------------------------ | :--------------------------------------------------------------- |
 | MailQueue.mailId                | Integer   | Unique mail identifier                                        | -                                                                |
 | MailQueue.recipient             | String    | Reporter email, encrypted (aes-256-gcm); for feedback the operator address, not encrypted | **Personal contact data**            |
-| MailQueue.subject / text        | String    | Receipt or decision text: report number, decision, ground, reasons, way to appeal | Decision reasons may describe the reported user's misconduct |
+| MailQueue.subject / text        | String    | Receipt or decision text: report number, decision, basis, reasons, way to appeal | Decision reasons may describe the reported user's misconduct |
 | MailQueue.subject / text (feedback) | String | Type, title, description, optional contact email, account id, class id, API version and user agent; not encrypted | **Contact data**, **free text may contain personal data about others** |
 | MailQueue.nextAttemptAt / createdAt | BigInt | When to send next and when the mail was queued      | -                                                                |
 
@@ -400,6 +400,6 @@ To maintain and improve our service quality, we collect certain telemetry data, 
 
 - **Document Version:** 2.8
 - **Stable Version Alignment:** v2.4.0
-- **Last Updated:** December 19th, 2026
+- **Last Updated:** December 20th, 2026
 - **Next Scheduled Review:** Quarterly – March 31st, 2027
 - **Technical Contact:** [info@taskminder.de](mailto:info@taskminder.de)

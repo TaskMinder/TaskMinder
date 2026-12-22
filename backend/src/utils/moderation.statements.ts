@@ -1,7 +1,7 @@
 import { APP_URL, SUPPORT_EMAIL } from "../config/mail.js";
-import type { DecisionGround, ModerationAction, ReportCategory } from "../prisma/generated/prisma/enums.js";
+import type { DecisionBasis, ModerationAction, ReportCategory } from "../prisma/generated/prisma/enums.js";
 
-// decision mails to reporters (DSA Art. 16(5)): decision, ground,
+// decision mails to reporters (DSA Art. 16(5)): decision, basis,
 // made by a person after a report, how to appeal, court stays open (Art. 17(3)(f)).
 // no appeal deadline: Art. 20 does not apply to micro and small providers (Art. 19(1))
 
@@ -21,7 +21,7 @@ const ALREADY_DELETED_LABELS: Partial<Record<ModerationAction, string>> = {
   remove_and_ban: "Die relevanten Inhalte waren bereits gelöscht und wir haben den zugehörigen Account gesperrt"
 };
 
-const GROUND_LABELS: Record<DecisionGround, string> = {
+const BASIS_LABELS: Record<DecisionBasis, string> = {
   terms: `Verstoß gegen Nr. 3 unserer Nutzungsbedingungen (${TERMS_URL})`,
   illegal: "Rechtswidriger Inhalt, die Rechtsgrundlage steht in der Begründung"
 };
@@ -40,9 +40,9 @@ function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "long" });
 }
 
-function groundAndReason(ground: DecisionGround | null, reason: string | null): string[] {
+function basisAndReason(basis: DecisionBasis | null, reason: string | null): string[] {
   return [
-    ground ? `Grund: ${GROUND_LABELS[ground]}` : "",
+    basis ? `Grund: ${BASIS_LABELS[basis]}` : "",
     reason ? `Begründung: ${reason}` : ""
   ].filter(line => line !== "");
 }
@@ -61,7 +61,7 @@ function appealParagraph(reference: string, replyable: boolean): string {
 export function reporterDecisionMail(
   reportId: number,
   action: ModerationAction,
-  ground: DecisionGround | null,
+  basis: DecisionBasis | null,
   reason: string,
   contentAlreadyDeleted: boolean
 ): { subject: string; text: string } {
@@ -70,7 +70,7 @@ export function reporterDecisionMail(
     subject: `TaskMinder: Entscheidung zu deiner Meldung #${reportId}`,
     text: [
       `Hallo,\n\ndeine Meldung #${reportId} wurde vom Moderationsteam geprüft. ${decision}.`,
-      groundAndReason(ground, reason || null).join("\n"),
+      basisAndReason(basis, reason || null).join("\n"),
       appealParagraph(`die Meldung #${reportId}`, true),
       "Dein TaskMinder-Team"
     ].filter(paragraph => paragraph !== "").join("\n\n")

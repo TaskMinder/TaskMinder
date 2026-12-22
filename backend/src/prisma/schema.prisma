@@ -15,7 +15,7 @@ model Account {
   createdAt     BigInt?
   bannedAt      BigInt?
   // part of the statement of reasons
-  banGround     DecisionGround?
+  banBasis      DecisionBasis?
   banReason     String?
 
   HomeworkCheck HomeworkCheck[]
@@ -344,7 +344,7 @@ enum ModerationAction {
 }
 
 // "terms": terms of use no. 3, "illegal": law named in reason (statement of reasons, DSA Art. 17(3)(d), (e))
-enum DecisionGround {
+enum DecisionBasis {
   terms
   illegal
 }
@@ -370,7 +370,7 @@ model Report {
   snapshot          Json
   action            ModerationAction?
   // null for dismissed reports
-  decisionGround    DecisionGround?
+  decisionBasis     DecisionBasis?
   decisionReason    String?
   // null while report is open
   resolvedAt        BigInt?

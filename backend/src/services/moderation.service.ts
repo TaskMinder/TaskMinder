@@ -18,7 +18,7 @@ import { isDemoAccount, isDemoClass } from "./demo.service.js";
 import { loadReportTarget } from "./report.service.js";
 import { ROLES } from "../middleware/access.middleware.js";
 import { reporterDecisionMail } from "../utils/moderation.statements.js";
-import { DecisionGround, ModerationAction, ReportTargetType } from "../prisma/generated/prisma/enums.js";
+import { DecisionBasis, ModerationAction, ReportTargetType } from "../prisma/generated/prisma/enums.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
 import {
   BanDecision,
@@ -178,10 +178,10 @@ async function promoteAdminIfMissing(tx: Db, classId: number): Promise<number | 
 }
 
 // first ban stays (409 for a second); banned account leaves its class, an unban does not restore it
-async function banAccount(tx: Db, accountId: number, ground: DecisionGround, reason: string, bannedAt: number): Promise<ClassRemoval | null> {
+async function banAccount(tx: Db, accountId: number, basis: DecisionBasis, reason: string, bannedAt: number): Promise<ClassRemoval | null> {
   const banned = await tx.account.updateMany({
     where: { accountId, bannedAt: null },
-    data: { bannedAt: BigInt(bannedAt), banGround: ground, banReason: reason }
+    data: { bannedAt: BigInt(bannedAt), banBasis: basis, banReason: reason }
   });
   if (banned.count === 0) {
     throwError("Conflict", 409, "This account is already banned");
@@ -238,8 +238,8 @@ function rotatesClassCode(report: Report, decision: resolveReportTypeBody): bool
 
 // one transaction: a refused or failed step applies nothing, so the decision can be made again
 async function applyDecision(tx: Db, report: Report, decision: resolveReportTypeBody, decidedAt: number): Promise<AppliedDecision> {
-  const ground = decision.action === "dismiss" ? null : decision.ground;
-  const resolution = { decisionGround: ground, decisionReason: decision.reason || null, resolvedAt: BigInt(decidedAt) };
+  const basis = decision.action === "dismiss" ? null : decision.basis;
+  const resolution = { decisionBasis: basis, decisionReason: decision.reason || null, resolvedAt: BigInt(decidedAt) };
   // first, so a second decision on this report (double click) waits here and then changes nothing
   const claimed = await claimReports(tx, sameTargetFilter(report), { ...resolution, action: decision.action });
   if (!claimed.some(claimedReport => claimedReport.reportId === report.reportId)) {
@@ -251,7 +251,7 @@ async function applyDecision(tx: Db, report: Report, decision: resolveReportType
   let accountReports: ClaimedReport[] = [];
   if (isBanDecision(decision)) {
     const bannedAccountId = banAccountIdOf(report, decision.banTarget)!;
-    classRemoval = await banAccount(tx, bannedAccountId, decision.ground, decision.reason, decidedAt);
+    classRemoval = await banAccount(tx, bannedAccountId, decision.basis, decision.reason, decidedAt);
     accountReports = await claimReports(tx, { targetType: "account", targetId: bannedAccountId }, { ...resolution, action: "ban" });
   }
   const announceRemoval = removesContent(decision.action) ? await deleteReportedContent(tx, report) : null;
@@ -267,7 +267,7 @@ async function applyDecision(tx: Db, report: Report, decision: resolveReportType
   const mailsFor = (reports: ClaimedReport[], action: ModerationAction, contentAlreadyDeleted: boolean): QueuedMail[] =>
     reports.flatMap(({ reportId, reporterContact }) => reporterContact === null ? [] : [{
       recipient: reporterContact,
-      ...reporterDecisionMail(reportId, action, ground, decision.reason, contentAlreadyDeleted)
+      ...reporterDecisionMail(reportId, action, basis, decision.reason, contentAlreadyDeleted)
     }]);
   await queueMails(tx, [
     ...mailsFor(claimed, decision.action, removesContent(decision.action) && announceRemoval === null),
@@ -342,14 +342,14 @@ const moderationService = {
     });
     const resolved = await prisma.report.findMany({
       where: { resolvedAt: { not: null } },
-      select: { reportId: true, action: true, decisionGround: true, decisionReason: true, resolvedAt: true },
+      select: { reportId: true, action: true, decisionBasis: true, decisionReason: true, resolvedAt: true },
       orderBy: { resolvedAt: "desc" },
       take: OVERVIEW_RESOLVED_REPORTS
     });
     // deleted accounts are purged with their ban
     const banned = await prisma.account.findMany({
       where: { bannedAt: { not: null }, deletedAt: null },
-      select: { accountId: true, username: true, banGround: true, banReason: true, bannedAt: true },
+      select: { accountId: true, username: true, banBasis: true, banReason: true, bannedAt: true },
       orderBy: { bannedAt: "asc" }
     });
     return { open, resolved, banned };
@@ -419,7 +419,7 @@ const moderationService = {
     const { id: accountId } = reqParams;
     const unbanned = await prisma.account.updateMany({
       where: { accountId, bannedAt: { not: null } },
-      data: { bannedAt: null, banGround: null, banReason: null }
+      data: { bannedAt: null, banBasis: null, banReason: null }
     });
     if (unbanned.count === 0) {
       throwError("Not Found", 404, "Banned account not found");
