@@ -80,7 +80,7 @@ Accounts are not cached: every request reads the account by primary key, so dele
 **Rate limits**
 
 - **`POST /api/reports`** (in memory, `express-rate-limit`): 20 a day per IP, not per reporter, as a new anonymous session only takes a join. This caps the receipt mails one IP can cause. Per email address 3 filed reports a day (only `201` counts), then 429; the report can still be sent without an address. Invalid requests do not count.
-- **`POST /api/feedback`** (in memory): 5 a day per account or session, 20 a day per IP and 50 a day in total, as feedback shares the daily mail quota with the mails owed to reporters. Invalid requests do not count.
+- **`POST /api/feedback`** (in memory): 5 a day per account or anonymous class session (per IP without login and class, as that session is not saved), 20 a day per IP and 50 a day in total, as feedback shares the daily mail quota with the mails owed to reporters. Invalid requests do not count.
 
 **No locks** (Postgres)
 

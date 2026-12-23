@@ -214,6 +214,12 @@ export async function assertNotBanned(session: Session & Partial<SessionData>): 
   }
 }
 
+// for routes that need neither login nor class, but stay closed to banned accounts
+export async function refuseBanned(req: Request, res: Response, next: NextFunction): Promise<void> {
+  await assertNotBanned(req.session);
+  next();
+}
+
 // for pages only: browser would show the 403 of checkAccess as plain text
 export async function redirectBanned(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (await isSessionBanned(req.session)) {

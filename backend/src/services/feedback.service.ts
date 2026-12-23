@@ -21,7 +21,7 @@ const feedbackService = {
     const { type, title, description, contactEmail } = reqBody;
     const text = [
       `Account: ${session.account?.accountId ?? "none"}`,
-      `Class: ${session.classId}`,
+      `Class: ${session.classId ?? "none"}`,
       `Contact: ${contactEmail ?? "none"}`,
       `API version: ${apiVersion}`,
       `User agent: ${userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? "unknown"}`,

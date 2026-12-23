@@ -1,4 +1,5 @@
 import { BLOCKED_WORDS } from "../config/blocked.words.js";
+import { throwError } from "./common.functions.js";
 
 const LETTERS_WRITTEN_AS: Record<string, string> = {
   "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"
@@ -33,7 +34,7 @@ function normalize(text: string): string {
 
 // first blocked word in the text (normalized) or null. Catches common spellings, not every disguise:
 // what gets through can still be reported
-export function findBlockedWord(text: string): string | null {
+function findBlockedWord(text: string): string | null {
   const variants = [
     text,
     // rich text tags inside of a word: "<b>fu</b>ck"
@@ -47,6 +48,13 @@ export function findBlockedWord(text: string): string | null {
     if (match) return match[0];
   }
   return null;
+}
+
+// for usernames: they are used to log in -> cannot be changed silently
+export function assertNoBlockedWord(username: string): void {
+  if (findBlockedWord(username) !== null) {
+    throwError("Unprocessable Entity", 422, "Username contains a blocked word");
+  }
 }
 
 // "***" in place of text, tags stay: "<b>Hure</b>" becomes "<b>***</b>"

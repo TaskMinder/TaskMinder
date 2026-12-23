@@ -302,7 +302,7 @@ This documentation describes all database tables defined in the current Prisma s
 - **Reporter identity**: `reporterKey` only prevents duplicate open reports and is cleared with the decision; on account deletion, references become `null`.
 - **Visibility**: class members cannot see reports; the API returns author and last editor ids, clients name only current class members. Operator mails about reports hold only report counts, never content.
 - **Panel**: shared password, 3-hour login; each login and decision is logged with IP address and a hash of the panel session id.
-- **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; usernames with one are refused (422). No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
+- **Word filter**: words containing a blocked word (`config/blocked.words.ts`) are replaced with `***` in texts other users can see; new usernames with one are refused (422), already by the username check before registering; older accounts can still log in. No report or ban follows. Not checked: personal homework and events, file contents and reports. Described in terms of use no. 5 (DSA Art. 14(1)).
 - **Decisions and appeals**: made by a person; the decision mail and ban page state decision, basis, reasons and how to appeal (support@taskminder.de, also for reports from outside a class). A ban removes the account from its class like a kick.
 
 ### 11. MailQueue Table
@@ -314,7 +314,7 @@ This documentation describes all database tables defined in the current Prisma s
 | MailQueue.mailId                | Integer   | Unique mail identifier                                        | -                                                                |
 | MailQueue.recipient             | String    | Reporter email, encrypted (aes-256-gcm); for feedback the operator address, not encrypted | **Personal contact data**            |
 | MailQueue.subject / text        | String    | Receipt or decision text: report number, decision, basis, reasons, way to appeal | Decision reasons may describe the reported user's misconduct |
-| MailQueue.subject / text (feedback) | String | Type, title, description, optional contact email, account id, class id, API version and user agent; not encrypted | **Contact data**, **free text may contain personal data about others** |
+| MailQueue.subject / text (feedback) | String | Type, title, description, optional contact email, account id and class id (if any), API version and user agent; not encrypted | **Contact data**, **free text may contain personal data about others** |
 | MailQueue.nextAttemptAt / createdAt | BigInt | When to send next and when the mail was queued      | -                                                                |
 
 **Solutions**:

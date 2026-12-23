@@ -5,7 +5,7 @@ import type { DecisionBasis, ModerationAction, ReportCategory } from "../prisma/
 // made by a person after a report, how to appeal, court stays open (Art. 17(3)(f)).
 // no appeal deadline: Art. 20 does not apply to micro and small providers (Art. 19(1))
 
-const TERMS_URL = `${APP_URL}/about#terms-of-use`;
+const TERMS_URL = `${APP_URL}/about#terms-of-service`;
 
 const DECISION_LABELS: Record<ModerationAction, string> = {
   dismiss: "Wir sehen keinen Verstoß",

@@ -12,6 +12,7 @@ import {
 import { CACHE_KEY_PREFIXES, invalidateCache } from "../config/redis.js";
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import { throwError } from "../utils/common.functions.js";
+import { assertNoBlockedWord } from "../utils/word.filter.js";
 import { isDemoClass } from "./demo.service.js";
 import type { DecisionBasis } from "../prisma/generated/prisma/enums.js";
 
@@ -396,6 +397,9 @@ export default {
     const accountExists = await prisma.account.findFirst({
       where: { username: username, deletedAt: null }
     });
+    if (!accountExists) {
+      assertNoBlockedWord(username);
+    }
     return accountExists !== null;
   }
 };

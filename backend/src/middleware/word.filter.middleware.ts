@@ -1,6 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { throwError } from "../utils/common.functions.js";
-import { censorBlockedWords, findBlockedWord } from "../utils/word.filter.js";
+import { assertNoBlockedWord, censorBlockedWords } from "../utils/word.filter.js";
 
 function censorTexts(value: unknown): unknown {
   if (typeof value === "string") return censorBlockedWords(value);
@@ -30,14 +29,10 @@ export function filterWords(...fields: string[]) {
   };
 }
 
-// rejects request if one of body fields contains blocked word. 
-// For usernames: they are used to log in, so they cannot be changed silently
+// rejects request if one of body fields contains blocked word
 export function rejectBlockedWords(...fields: string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    for (const text of fields.flatMap(field => collectTexts(req.body[field]))) {
-      const word = findBlockedWord(text);
-      if (word !== null) throwError("Unprocessable Entity", 422, "Text contains blocked word: " + word);
-    }
+    fields.flatMap(field => collectTexts(req.body[field])).forEach(assertNoBlockedWord);
     next();
   };
 }
