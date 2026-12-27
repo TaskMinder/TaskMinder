@@ -140,7 +140,13 @@
               <div class="modal-body">
                 <div class="mb-3">
                   <label for="add-upload-request-name" class="form-label">Bennene die Anfrage</label>
-                  <input type="text" class="form-control mb-2" id="add-upload-request-name" placeholder='zum Beispiel "Mathe vom 30.11"' />
+                  <input
+                    type="text"
+                    class="form-control mb-2"
+                    id="add-upload-request-name"
+                    placeholder='zum Beispiel "Mathe vom 30.11"'
+                    maxlength="256"
+                  />
                 </div>
 
                 <label for="" class="form-label" id="add-upload-request-visibility-label">Wähle aus, für wen die Datei sichtbar ist</label>
@@ -199,7 +205,13 @@
               <div class="modal-body">
                 <div class="mb-3">
                   <label for="manage-upload-name" class="form-label">Bennene die Dateien</label>
-                  <input type="text" class="form-control manage-upload-input" id="manage-upload-name" placeholder='zum Beispiel "Mathe vom 30.11"' />
+                  <input
+                    type="text"
+                    class="form-control manage-upload-input"
+                    id="manage-upload-name"
+                    placeholder='zum Beispiel "Mathe vom 30.11"'
+                    maxlength="256"
+                  />
                   <div class="autocompleted-feedback"></div>
                 </div>
 
@@ -216,7 +228,7 @@
 
                 <div class="mb-3">
                   <label class="form-label" for="manage-upload-description">Füge eine Beschreibung für die Datei hinzu (optional)</label>
-                  <textarea type="text" class="rich-textarea" id="manage-upload-description"></textarea>
+                  <textarea type="text" class="rich-textarea" id="manage-upload-description" maxlength="1024"></textarea>
                 </div>
 
                 <div class="mb-3">

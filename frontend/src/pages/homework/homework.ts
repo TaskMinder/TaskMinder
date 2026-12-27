@@ -146,7 +146,7 @@ async function renderHomeworkList(): Promise<void> {
 
     // The template for a homework with checkbox and edit options
     const template = $(`
-      <div class="mb-1 mt-2 d-flex homework${homework.isPersonal ? "" : " homework-private"}">
+      <div class="mb-1 mt-2 d-flex homework${homework.isPersonal ? " homework-private" : ""}">
         <div class="form-check flex-grow-1">
           <div class="homework-check-wrapper form-check-input invisible">
             <input type="checkbox" class="form-check-input homework-check visible" id="homework-check-${homeworkId}"

@@ -31,7 +31,7 @@ function openIndexedDB(): Promise<IDBDatabase> {
 }
 
 const CORE_GLOBAL = ["/global/global.js", "/global/global.css"];
-const CORE_PAGES = ["main", "events", "homework", "uploads", "settings"]
+const CORE_PAGES = ["main", "events", "homework", "uploads", "settings", "about", "contact"]
   .flatMap(p => ["/" + p, `/pages/${p}/${p}.js`, `/pages/${p}/${p}.css`]);
 const CORE_SNIPPETS = ["bottombar", "colorPicker", "fileViewer", "footer", "loadingBar", "navbar", "richInput", "richTextarea"]
   .map(s => `/snippets/${s}/${s}.js`);
@@ -197,7 +197,8 @@ async function handleFetch(ev: FetchEvent): Promise<Response> {
 
     if (CORE_APP.has(path)) {
       const cache = await caches.open(CORE_CACHE);
-      const cached = await cache.match(req);
+      const cacheKey = new Request(url.origin + url.pathname);
+      const cached = await cache.match(cacheKey);
 
       if (cached && (CACHE_ENABLED || b.maintenance || !b.online)) {
         return cached;
@@ -206,7 +207,7 @@ async function handleFetch(ev: FetchEvent): Promise<Response> {
       try {
         const res = await fetch(req);
         // after redirect (/banned, /join) this is another page
-        if (res.ok && !res.redirected) await cache.put(req, res.clone());
+        if (res.ok && !res.redirected) await cache.put(cacheKey, res.clone());
         return res;
       }
       catch {

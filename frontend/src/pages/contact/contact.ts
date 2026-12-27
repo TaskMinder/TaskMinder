@@ -1,4 +1,8 @@
 import { ajax, getInputValue, makeButtonShowCheck, showButtonLoading, user } from "../../global/global.js";
+import { AjaxError } from "../../global/types.js";
+
+// Same regex as zod (https://zod.dev/api?id=emails#emails)
+const emailRegex = /^(?!\.)(?!.*\.\.)([a-z0-9_'+\-\.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9\-]*\.)+[a-z]{2,}$/i
 
 export function init(): Promise<void> {
   $(".contact-form, #attach-email-wrapper").hide();
@@ -34,6 +38,15 @@ export function init(): Promise<void> {
 
   if (user.classJoined && urlParams.has("targetType") && urlParams.has("targetId")) {
     $("#report-no-target").hide()
+
+    if (urlParams.get("targetType") === "class") {
+      $("#report-submit").prop("disabled", true)
+      $('label[for="report-description"] span').hide()
+      
+      $("#report-description").on("input", function () {
+        $("#report-submit").prop("disabled", getInputValue($(this)).trim() === "")
+      })
+    }
   }
   else {
     $("#report-form-body").hide()
@@ -42,6 +55,9 @@ export function init(): Promise<void> {
   if (! user.classJoined) {
     $("#contact-concern-report, #contact-concern-report + label").remove()
   }
+
+  $("#report-description").val("")
+  $("#report-category").val("other")
 
   $(".bug-input").on("input", () => {
     $("#bug-submit").prop("disabled", (
@@ -57,6 +73,18 @@ export function init(): Promise<void> {
     ))
   }).val("").trigger("input");
 
+  function checkEmail() {
+    const valid = (! $("#attach-email-check").prop("checked")) || emailRegex.test(getInputValue($("#attach-email")))
+    $("#attach-email").toggleClass("is-invalid", !valid)
+    $(".submit-button").prop("disabled", !valid)
+  }
+
+  $("#attach-email-check").prop("checked", false).on("change", checkEmail)
+  $("#attach-email").val("").on("change", function () {
+    if (getInputValue($(this)) !== "") $("#attach-email-check").prop("checked", true)
+    checkEmail()
+  })
+
   $("#report-submit").on("click", async () => {
     const reportData = {
       targetType: urlParams.get("targetType"),
@@ -66,14 +94,25 @@ export function init(): Promise<void> {
       ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
     }
 
-    const ajaxPromise = ajax("POST", "/api/reports", {
-      body: reportData,
-      queueable: true
-    });
+    try {
+      const ajaxPromise = ajax("POST", "/api/reports", {
+        body: reportData,
+        expectedErrors: [
+          { status: 429, responseText: "Too many reports with this email address today. Send it without email address or try again tomorrow" },
+        ],
+        queueable: true
+      });
 
-    await showButtonLoading($("#report-submit"), ajaxPromise);
-    
-    makeButtonShowCheck($("#report-submit"), 1000);
+      await showButtonLoading($("#report-submit"), ajaxPromise);
+      
+      makeButtonShowCheck($("#report-submit"), 1000);
+    }
+    catch (e) {
+      const err = e as AjaxError;
+      if (err.status === 429) {
+        $("#error-rate-limit-toast").toast("show")
+      }
+    }
   })
 
   $("#bug-submit").on("click", async () => {
@@ -94,22 +133,22 @@ export function init(): Promise<void> {
     makeButtonShowCheck($("#bug-submit"), 1000);
   })
 
-  $("#feature-submit").on("click", async () => {
-    const featureData = {
-      type: "feature",
-      title: $("#feature-title").val(),
-      description: $("#feature-description").val(),
+  $("#feedback-submit").on("click", async () => {
+    const feedbackData = {
+      type: "feedback",
+      title: $("#feedback-title").val(),
+      description: $("#feedback-description").val(),
       ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
     }
 
     const ajaxPromise = ajax("POST", "/api/feedback", {
-      body: featureData,
+      body: feedbackData,
       queueable: true
     });
 
-    await showButtonLoading($("#feature-submit"), ajaxPromise);
+    await showButtonLoading($("#feedback-submit"), ajaxPromise);
     
-    makeButtonShowCheck($("#feature-submit"), 1000);
+    makeButtonShowCheck($("#feedback-submit"), 1000);
   })
   
   return Promise.resolve();

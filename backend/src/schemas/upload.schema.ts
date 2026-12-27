@@ -63,7 +63,7 @@ export const addUploadRequestSchema = z.object({
   params: z.object({}),
   query: z.object({}),
   body: z.strictObject({
-    uploadRequestName: z.string().trim().min(1).max(255),
+    uploadRequestName: z.string().trim().min(1).max(256),
     teamId: z.coerce.number().int()
   })
 });

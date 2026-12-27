@@ -692,6 +692,10 @@ function replaceRichTextareas(): void {
       textarea.trigger("focus");
     });
 
+    const maxlength = $(this).attr("maxlength") ? Number.parseInt($(this).attr("maxlength")!) : Infinity
+    const maxlengthElement = richTextareaTemplate.find(".rich-textarea-maxlength")
+    maxlengthElement.hide()
+
     textarea.html(richTextToHtml(input.val()?.toString() ?? ""));
     textarea.toggleClass("rich-textarea-empty", textarea.html() === "");
 
@@ -772,6 +776,8 @@ function replaceRichTextareas(): void {
       isExternalInputChangeEvent = false;
       input.trigger("input");
       textarea.toggleClass("rich-textarea-empty", textarea.html() === "");
+
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     let composing = false;
@@ -875,12 +881,15 @@ function replaceRichTextareas(): void {
             span.css(styleToggle.cssPropName, styleToggle.cssPropNewVal);
           }
         });
+
+        maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
       });
     }
 
     richTextarea.find(".rich-textarea-font-size-dropdown input").on("input", function () {
       richTextarea.find(".rich-textarea-font-size span").text(`(${$(this).val()})`);
       currentStyles.fontSize.value = Number.parseInt($(this).val()?.toString() ?? "16");
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-font-size").on("click", function () {
@@ -911,6 +920,7 @@ function replaceRichTextareas(): void {
           }
         }
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-sub").on("click", function () {
@@ -930,6 +940,7 @@ function replaceRichTextareas(): void {
           span.css("font-size", Number.parseInt(span.attr("data-font-size") ?? "16") * 0.83 + "px");
         }
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-sup").on("click", function () {
@@ -949,6 +960,7 @@ function replaceRichTextareas(): void {
           span.css("font-size", Number.parseInt(span.attr("data-font-size") ?? "16") * 0.83 + "px");
         }
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-color-picker-toggle").on("click", ev => {
@@ -987,6 +999,7 @@ function replaceRichTextareas(): void {
           span.attr("data-color", newColor);
         }
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-link").on("click", () => {
@@ -1006,6 +1019,7 @@ function replaceRichTextareas(): void {
           span.attr("data-link-url", newUrl);
         }
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-clear").on("click", () => {
@@ -1013,6 +1027,7 @@ function replaceRichTextareas(): void {
         span.removeAttr("style").removeAttr("data-font-size").removeAttr("data-color").removeAttr("data-link-url");
         span.removeClass("sub").removeClass("sup");
       });
+      maxlengthElement.toggle((input.val()?.toString().length ?? 0) > maxlength)
     });
 
     richTextarea.find(".rich-textarea-link-dropdown span").hide();

@@ -200,7 +200,6 @@ async function renderUploadList(): Promise<void> {
           <i class="fas fa-thumbtack ${upload.isPinned ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
           <span class="fw-bold word-wrap-break">${escapeHTML(name)}</span>
           <br>
-          <span class="badge badge-tertiary rounded-pill border"><i class="fas fa-at me-1" aria-hidden="true"></i>${author}</span>
           <span class="badge badge-tertiary rounded-pill border"><i class="far fa-file me-1" aria-hidden="true"></i>${numberFiles}</span>
           <span class="badge badge-tertiary rounded-pill border">
             <i class="far fa-calendar me-1" aria-hidden="true"></i>${getDisplayDate(upload.createdAt, {relativeDirection: RelativeDirection.PAST})}
@@ -226,7 +225,6 @@ async function renderUploadList(): Promise<void> {
           <i class="fas fa-thumbtack ${upload.isPinned ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
           <span class="fw-bold cursor-pointer view-upload" data-id="${uploadId}">${escapeHTML(name)}</span>
           <br>
-          <span class="badge badge-tertiary rounded-pill border"><i class="fas fa-at me-1" aria-hidden="true"></i>${author}</span>
           ${upload.uploadDescription === "" || upload.uploadDescription === null ? ""
     : '<span class="badge badge-tertiary rounded-pill border"><i class="far fa-message me-1" aria-hidden="true"></i>Beschreibung</span>'
 }

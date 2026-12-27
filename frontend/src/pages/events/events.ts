@@ -131,7 +131,7 @@ async function renderEventList(): Promise<void> {
     // The template for an event
     const galleryTemplate = $(`
       <div class="col pb-3 px-2">
-        <div class="card h-100 event${event.isPersonal ? "" : " event-private"}" ${variant}>
+        <div class="card h-100 event${event.isPersonal ? " event-private" : ""}" ${variant}>
           <div class="card-body p-2">
             <div class="d-flex justify-content-between">
               <div style="min-width: 0;">
@@ -150,7 +150,7 @@ async function renderEventList(): Promise<void> {
       `);
 
     const tableTemplate = $(`
-      <tr class="event${event.isPersonal ? "" : " event-private"}">
+      <tr class="event${event.isPersonal ? " event-private" : ""}">
         <td class="text-nowrap"><div class="color-display" ${variant}></div></td>
         <td class="text-break">
           <i class="fas fa-thumbtack ${event.isPinned ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true">
@@ -262,10 +262,12 @@ async function renderTeamList(): Promise<void> {
 function toggleManageEventDisabled(): void {
   const type = $("#manage-event-type").val();
   const name = $("#manage-event-name").val()?.toString().trim();
+  const description = $("#manage-event-description").val()?.toString() ?? "";
   const startDate = $("#manage-event-start-date").val();
 
   $(".manage-event-button").prop("disabled",
     [name, startDate].includes("") ||
+    description?.length > 1024 ||
     type === null ||
     $("#manage-event-end-date").hasClass("is-invalid") ||
     ($("#manage-event-visibility-team").prop("checked") && $("#manage-event-visibility-team-select").val() === null)

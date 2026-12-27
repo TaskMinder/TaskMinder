@@ -76,6 +76,7 @@ export function resetLoginRegister(): void {
   $(".register-button").addClass("d-none").prop("disabled", true);
 
   $(".login-register-error-invalid-username").addClass("d-none").removeClass("d-flex");
+  $(".login-register-error-blocked-username").addClass("d-none").removeClass("d-flex");
 
   $(".login-error-invalid-password").addClass("d-none").removeClass("d-flex");
 
@@ -139,6 +140,7 @@ export async function init(): Promise<void> {
       $(".login-register-next-button").prop("disabled", false);
       $(".login-register-error-invalid-username").addClass("d-none").removeClass("d-flex");
     }
+    $(".login-register-error-blocked-username").addClass("d-none").removeClass("d-flex");
   });
 
   $(".login-register-username").off("change").on("change", function () {
@@ -229,18 +231,30 @@ export async function init(): Promise<void> {
   });
 
   $(".login-register-next-button").off("click").on("click", async () => {
-    $(".login-register-back-button").removeClass("d-none");
 
-    $(".login-register-element, .login-register-next-button").addClass("d-none");
+    try {
+      const res = await ajax("GET", "/api/account/check-username?username=" + ($(".login-register-username").val()?.toString() ?? ""), {
+        expectedErrors: [
+          { status: 422, responseText: "Username contains a blocked word" }
+        ]
+      });
 
-    const res = await ajax("GET", "/api/account/check-username?username=" + ($(".login-register-username").val()?.toString() ?? ""));
-
-    const isTaken = await res.json();
-    if (isTaken) {
-      $(".login-element").removeClass("d-none");
+      const isTaken = await res.json();
+      $(".login-register-back-button").removeClass("d-none");
+      $(".login-register-element, .login-register-next-button").addClass("d-none");
+      if (isTaken) {
+        $(".login-element").removeClass("d-none");
+      }
+      else {
+        $(".register-element").removeClass("d-none");
+      }
     }
-    else {
-      $(".register-element").removeClass("d-none");
+    catch (e) {
+      const err = e as AjaxError;
+      if (err.status === 422) {
+        $(".login-register-next-button").prop("disabled", true);
+        $(".login-register-error-blocked-username").removeClass("d-none").addClass("d-flex");
+      }
     }
   });
 

@@ -190,7 +190,7 @@ export class CopyInput extends RichInput {
 }
 
 export class DatalistInput extends HTMLElement {
-  static readonly observedAttributes = ["options", "disabled", "placeholder", "value", "readonly"];
+  static readonly observedAttributes = ["options", "disabled", "placeholder", "value", "readonly", "maxlength"];
   static readonly formAssociated = true;
 
   initialized = false;
@@ -271,7 +271,7 @@ export class DatalistInput extends HTMLElement {
       this.options = newValue === null ? [] : newValue.split(/\s*,\s*/g);
     }
 
-    const mirrorAttributes = ["placeholder", "disabled", "value", "readonly"];
+    const mirrorAttributes = ["placeholder", "disabled", "value", "readonly", "maxlength"];
     for (const a of mirrorAttributes) {
       if (name === a) {
         this.$input.attr(a, newValue);

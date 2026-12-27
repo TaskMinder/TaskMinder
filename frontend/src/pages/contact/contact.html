@@ -57,11 +57,14 @@
             </div>
 
             <div class="mb-3">
-              <label for="report-description" class="form-label">Beschreibe uns, warum der Inhalt problematisch ist (optional)</label>
-              <textarea type="text" class="form-control" id="report-description" rows="5"></textarea>
+              <label for="report-description" class="form-label">
+                Beschreibe uns, warum der Inhalt problematisch ist
+                <span>(optional)</span>
+              </label>
+              <textarea type="text" class="form-control" id="report-description" rows="5" maxlength="1000"></textarea>
             </div>
 
-            <button class="btn btn-primary w-100 fw-bold" id="report-submit">Abschicken</button>
+            <button class="btn btn-primary w-100 fw-bold submit-button" id="report-submit">Abschicken</button>
           </div>
         </div>
 
@@ -72,14 +75,14 @@
 
           <div class="mb-3">
             <label for="bug-title" class="form-label">Gib dem Fehler eine kurze Überschrift</label>
-            <input type="text" class="form-control bug-input" id="bug-title" />
+            <input type="text" class="form-control bug-input" id="bug-title" maxlength="100" />
           </div>
 
           <div class="mb-3">
             <label for="bug-description" class="form-label">
               Beschreibe den Fehler möglichst genau. Teile uns die einzelnen Schritte mit, wie wir ihn selber reproduzieren können.
             </label>
-            <textarea type="text" class="form-control bug-input" id="bug-description" rows="5"></textarea>
+            <textarea type="text" class="form-control bug-input" id="bug-description" rows="5" maxlength="2000"></textarea>
           </div>
 
           <div class="alert alert-primary p-2 w-100">
@@ -87,7 +90,7 @@
             <a href="https://github.com/TaskMinder/TaskMinder/issues">erstelle einen GitHub-Issue</a>.
           </div>
 
-          <button class="btn btn-primary w-100 fw-bold" disabled id="bug-submit">Abschicken</button>
+          <button class="btn btn-primary w-100 fw-bold submit-button" disabled id="bug-submit">Abschicken</button>
         </div>
 
         <div class="contact-form" id="feedback-form">
@@ -97,15 +100,15 @@
 
           <div class="mb-3">
             <label for="feedback-title" class="form-label">Gib deinem Feedback eine kurze Überschrift</label>
-            <input type="text" class="form-control feedback-input" id="feedback-title" />
+            <input type="text" class="form-control feedback-input" id="feedback-title" maxlength="100" />
           </div>
 
           <div class="mb-3">
             <label for="feedback-description" class="form-label">Beschreibe dein Feedback</label>
-            <textarea type="text" class="form-control feedback-input" id="feedback-description" rows="5"></textarea>
+            <textarea type="text" class="form-control feedback-input" id="feedback-description" rows="5" maxlength="2000"></textarea>
           </div>
 
-          <button class="btn btn-primary w-100 fw-bold" disabled id="feedback-submit">Abschicken</button>
+          <button class="btn btn-primary w-100 fw-bold submit-button" disabled id="feedback-submit">Abschicken</button>
         </div>
 
         <div class="ds-flex flex-column flex-md-row align-items-md-center gap-1 gap-md-2 mt-3" id="attach-email-wrapper">
@@ -117,8 +120,23 @@
           </div>
 
           <div class="ms-4 ms-md-0 flex-grow-1">
-            <input class="form-control" type="email" id="attach-email" placeholder="E-Mail angeben">
+            <input class="form-control" type="email" id="attach-email" placeholder="E-Mail angeben" maxlength="254">
+            <div class="invalid-feedback">Die E-Mail-Adresse ist ungültig!</div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container">
+      <div id="error-rate-limit-toast" class="toast">
+        <div class="toast-progress-bar bg-danger"></div>
+        <div class="toast-header bg-danger text-body-bg">
+          <b class="me-auto">Limit erreicht</b>
+          <button type="button" class="btn-close btn-close-invert" data-bs-dismiss="toast" aria-label="Schließen"></button>
+        </div>
+        <div class="toast-body">
+          Du hast das heutige Limit an Meldungen für die angegebene E-Mail-Adresse erreicht. Du kannst fortfahren, wenn du die Antwort
+          per E-Mail deaktivierst, oder auf morgen wartest.
         </div>
       </div>
     </div>

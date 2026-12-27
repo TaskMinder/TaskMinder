@@ -104,7 +104,7 @@ async function renderClassMemberList(): Promise<void> {
     t.find(".class-member-is-current-user").toggle(isMe);
     t.find(".class-member-changes").hide();
     t.find(".class-member-changed-role-old").text(roles[classMember.permissionLevel ?? 0]);
-    t.find(".class-member-report").attr("href", `/contact?concern=report&targetType=event&targetId=${classMemberId}`);
+    t.find(".class-member-report").attr("href", `/contact?concern=report&targetType=account&targetId=${classMemberId}`);
     if (isMe) {
       t.find(".class-member-role-input").parent().hide();
       t.find(".class-member-kick, .class-member-report").hide();
@@ -848,6 +848,9 @@ async function renderTimetable(): Promise<void> {
 
 export async function updateClassInfo(): Promise<void> {
   const currentClassInfo = await classInfo();
+
+  $("#report-class-button").attr("href", `/contact?concern=report&targetType=class&targetId=${user.classId}`)
+
   const classCode = currentClassInfo.classCode;
   $("#class-code").val(classCode);
   $("#invite-copy-link, #invite-qrcode").prop("disabled", false);
@@ -1077,6 +1080,7 @@ export function init(): Promise<void> {
     $("#change-username-confirm").prop("disabled", true);
     $("#change-username-invalid-password").addClass("d-none");
     $("#change-username-invalid-username").addClass("d-none");
+    $("#change-username-blocked-username").addClass("d-none");
     $("#change-username-taken-username").addClass("d-none");
     $("#change-username-username-in-password").addClass("d-none");
   });
@@ -1092,6 +1096,7 @@ export function init(): Promise<void> {
 
   $("#change-username-new-username").on("input", () => {
     $("#change-username-invalid-username").addClass("d-none");
+    $("#change-username-blocked-username").addClass("d-none");
     $("#change-username-taken-username").addClass("d-none");
     $("#change-username-username-in-password").addClass("d-none");
   });
@@ -1114,6 +1119,7 @@ export function init(): Promise<void> {
       ).get().includes("")
       || $("#change-username-invalid-password").is(":visible")
       || $("#change-username-invalid-username").is(":visible")
+      || $("#change-username-blocked-username").is(":visible")
       || $("#change-username-taken-username").is(":visible")
       || $("#change-username-username-in-password").is(":visible")
     );
@@ -1128,7 +1134,8 @@ export function init(): Promise<void> {
         },
         expectedErrors: [
           { status: 401, responseText: "Invalid credentials" },
-          { status: 409, responseText: "Username already exists, please choose another username." }
+          { status: 409, responseText: "Username already exists, please choose another username." },
+          { status: 422, responseText: "Username contains a blocked word" }
         ]
       });
 
@@ -1146,12 +1153,14 @@ export function init(): Promise<void> {
       const err = e as AjaxError;
       if (err.status === 401) {
         $("#change-username-invalid-password").removeClass("d-none");
-        $("#change-username-confirm").prop("disabled", true);
       }
       else if (err.status === 409) {
         $("#change-username-taken-username").removeClass("d-none");
-        $("#change-username-confirm").prop("disabled", true);
       }
+      else if (err.status === 422) {
+        $("#change-username-blocked-username").removeClass("d-none");
+      }
+      $("#change-username-confirm").prop("disabled", true);
     }
   });
 

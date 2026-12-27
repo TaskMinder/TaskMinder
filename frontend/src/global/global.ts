@@ -827,108 +827,144 @@ async function getRequestDescription(req: SerializedRequest): Promise<string> {
   path = path.replaceAll(/\/\d+/g, "/:id");
 
   switch (req.method + " " + path) {
-  case "POST /events": {
-    return `Ereignis "${getText(jsonBody.name)}" hinzufügen`;
-  }
-  case "PATCH /events/:id": {
-    return `Ereignis zu "${getText(jsonBody.name)}" bearbeiten`;
-  }
-  case "DELETE /events/:id": {
-    await eventData.init();
-    const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
-    return `Ereignis "${getText(name)}" löschen`;
-  }
-  case "PATCH /events/:id/pin": {
-    await eventData.init();
-    const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
-    return `Ereignis "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
-  }
-  case "POST /homework": {
-    return `Hausaufgabe "${getText(jsonBody.content, true)}" hinzufügen`;
-  }
-  case "PATCH /homework/:id": {
-    return `Hausaufgabe zu "${getText(jsonBody.content, true)}" bearbeiten`;
-  }
-  case "DELETE /homework/:id": {
-    await homeworkData.init();
-    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-    return `Hausaufgabe "${getText(content, true)}" löschen`;
-  }
-  case "PATCH /homework/:id/check": {
-    await homeworkData.init();
-    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-    return `Hausaufgabe "${getText(content, true)}" ${jsonBody.checkStatus === true ? "erledigt" : "nicht erledigt"}`;
-  }
-  case "PATCH /homework/:id/pin": {
-    await homeworkData.init();
-    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-    return `Hausaufgabe "${getText(content, true)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
-  }
-  case "POST /uploads": {
-    const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
-    const name = match ? match[1].trim() : "?";
-    return `Datei "${getText(name)}" hochladen`;
-  }
-  case "PATCH /uploads/:id": {
-    const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
-    const name = match ? match[1].trim() : "?";
-    return `Datei zu "${getText(name)}" bearbeiten`;
-  }
-  case "DELETE /uploads/:id": {
-    await uploadData.init();
-    const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
-    return `Datei "${getText(name)}" löschen`;
-  }
-  case "PATCH /uploads/:id/pin": {
-    await uploadData.init();
-    const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
-    return `Datei "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
-  }
-  case "POST /uploads/requests": {
-    return `Anfrage für Datei "${getText(jsonBody.uploadRequestName)}" hinzufügen`;
-  }
-  case "DELETE /uploads/requests/:id": {
-    await uploadRequestsData.init();
-    const name = (await uploadRequestsData()).find(u => u.uploadRequestId === ids[0])?.uploadRequestName ?? "?";
-    return `Anfrage für Datei "${getText(name)}" löschen`;
-  }
+    case "POST /events": {
+      return `Ereignis "${getText(jsonBody.name)}" hinzufügen`;
+    }
+    case "PATCH /events/:id": {
+      return `Ereignis zu "${getText(jsonBody.name)}" bearbeiten`;
+    }
+    case "DELETE /events/:id": {
+      await eventData.init();
+      const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
+      return `Ereignis "${getText(name)}" löschen`;
+    }
+    case "PATCH /events/:id/pin": {
+      await eventData.init();
+      const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
+      return `Ereignis "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+    }
+    case "POST /homework": {
+      return `Hausaufgabe "${getText(jsonBody.content, true)}" hinzufügen`;
+    }
+    case "PATCH /homework/:id": {
+      return `Hausaufgabe zu "${getText(jsonBody.content, true)}" bearbeiten`;
+    }
+    case "DELETE /homework/:id": {
+      await homeworkData.init();
+      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+      return `Hausaufgabe "${getText(content, true)}" löschen`;
+    }
+    case "PATCH /homework/:id/check": {
+      await homeworkData.init();
+      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+      return `Hausaufgabe "${getText(content, true)}" ${jsonBody.checkStatus === true ? "erledigt" : "nicht erledigt"}`;
+    }
+    case "PATCH /homework/:id/pin": {
+      await homeworkData.init();
+      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+      return `Hausaufgabe "${getText(content, true)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+    }
+    case "POST /uploads": {
+      const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
+      const name = match ? match[1].trim() : "?";
+      return `Datei "${getText(name)}" hochladen`;
+    }
+    case "PATCH /uploads/:id": {
+      const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
+      const name = match ? match[1].trim() : "?";
+      return `Datei zu "${getText(name)}" bearbeiten`;
+    }
+    case "DELETE /uploads/:id": {
+      await uploadData.init();
+      const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
+      return `Datei "${getText(name)}" löschen`;
+    }
+    case "PATCH /uploads/:id/pin": {
+      await uploadData.init();
+      const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
+      return `Datei "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+    }
+    case "POST /uploads/requests": {
+      return `Anfrage für Datei "${getText(jsonBody.uploadRequestName)}" hinzufügen`;
+    }
+    case "DELETE /uploads/requests/:id": {
+      await uploadRequestsData.init();
+      const name = (await uploadRequestsData()).find(u => u.uploadRequestId === ids[0])?.uploadRequestName ?? "?";
+      return `Anfrage für Datei "${getText(name)}" löschen`;
+    }
 
-  case "PUT /teams/joined": {
-    return "Beigetretene Teams auswählen";
-  }
-  case "PATCH /classes/:id/name": {
-    return `Klassennamen zu ${getText(jsonBody.classDisplayName)} ändern`;
-  }
-  case "PATCH /classes/:id/code": {
-    return "Neuen Klassencode anfordern";
-  }
-  case "POST /classes/:id/upgrade-test-class": {
-    return "Testklasse zu normaler Klasse machen";
-  }
-  case "PATCH /classes/:id/default-permission": {
-    return "Standardrolle der Klasse ändern";
-  }
-  case "DELETE /classes/:id/members": {
-    return "Einige Klassenmitglieder entfernen";
-  }
-  case "PATCH /classes/:id/members/permissions": {
-    return "Berechtigungen einiger Klassenmitglieder ändern";
-  }
-  case "PUT /teams": {
-    return "Verfügbare Teams bearbeiten";
-  }
-  case "PUT /events/types": {
-    return "Verfügbare Ereignisarten bearbeiten";
-  }
-  case "PUT /subjects": {
-    return "Verfügbare Fächer bearbeiten";
-  }
-  case "PUT /lessons": {
-    return "Stundenplan bearbeiten";
-  }
+    case "PUT /teams/joined": {
+      return "Beigetretene Teams auswählen";
+    }
+    case "PATCH /classes/:id/name": {
+      return `Klassennamen zu ${getText(jsonBody.classDisplayName)} ändern`;
+    }
+    case "PATCH /classes/:id/code": {
+      return "Neuen Klassencode anfordern";
+    }
+    case "POST /classes/:id/upgrade-test-class": {
+      return "Testklasse zu normaler Klasse machen";
+    }
+    case "PATCH /classes/:id/default-permission": {
+      return "Standardrolle der Klasse ändern";
+    }
+    case "DELETE /classes/:id/members": {
+      return "Einige Klassenmitglieder entfernen";
+    }
+    case "PATCH /classes/:id/members/permissions": {
+      return "Berechtigungen einiger Klassenmitglieder ändern";
+    }
+    case "PUT /teams": {
+      return "Verfügbare Teams bearbeiten";
+    }
+    case "PUT /events/types": {
+      return "Verfügbare Ereignisarten bearbeiten";
+    }
+    case "PUT /subjects": {
+      return "Verfügbare Fächer bearbeiten";
+    }
+    case "PUT /lessons": {
+      return "Stundenplan bearbeiten";
+    }
 
-  default:
-    return "?";
+    case "POST /reports": {
+      switch (jsonBody.targetType) {
+        case "event": {
+          await eventData.init();
+          const name = (await eventData()).find(e => e.eventId === jsonBody.targetId)?.name ?? "?";
+          return `Ereignis "${getText(name)}" melden`;
+        }
+        case "homework": {
+          await homeworkData.init();
+          const content = (await homeworkData()).find(h => h.homeworkId === jsonBody.targetId)?.content ?? "?";
+          return `Hausaufgabe "${getText(content, true)}" melden`;
+        }
+        case "upload": {
+          await uploadData.init();
+          const name = (await uploadData()).uploads.find(u => u.uploadId === jsonBody.targetId)?.uploadName ?? "?";
+          return `Datei "${getText(name)}" melden`;
+        }
+        case "account": {
+          await classMemberData.init();
+          const name = (await classMemberData()).find(m => m.accountId === jsonBody.targetId)?.username ?? ""
+          return `Nutzer ${getText(name)} melden`
+        }
+        case "class": {
+          return "Aktuelle Klasse melden"
+        }
+        default: {
+          return "Einen Inhalt melden"
+        }
+      }
+    }
+
+    case "POST /feedback": {
+      return "Feedback geben";
+    }
+
+    default: {
+      return "?";
+    }
   }
 }
 
@@ -1066,6 +1102,12 @@ async function getResponseFailReason(req: SerializedRequest, res: Response): Pro
         const totalStorage = Number.parseInt(currentUploadData.totalStorage);
         return `Deine Klasse hat das Speicherlimit von ${bytesToText(totalStorage)} erreicht. Bitte lösche ältere Dateien.`;
       }
+    }
+  }
+  if (res.status === 429) {
+    if (path === "/reports") {
+      return "Du hast das heutige Limit an Meldungen für die angegebene E-Mail-Adresse erreicht. Du kannst fortfahren, wenn du die Antwort"
+        + " per E-Mail deaktivierst, oder auf morgen wartest"
     }
   }
   return "Ein unbekannter Fehler ist aufgetreten.";
@@ -1207,9 +1249,11 @@ export async function renderAll(): Promise<void> {
     setRenderOnUserChangeListener = true;
   }
   const s = getSite();
-  const mod = await import(`../../pages/${s}/${s}.js`);
-  if (mod.renderAllFn) {
-    await mod.renderAllFn();
+  if (isValidSite(s)) {
+    const mod = await import(`../../pages/${s}/${s}.js`);
+    if (mod.renderAllFn) {
+      await mod.renderAllFn();
+    }
   }
   $("body").css({ display: "flex" });
 }
@@ -1536,7 +1580,7 @@ export const lessonData = createSocketDataAccessor<LessonData>("lessonData", "up
 export const subjectData = createSocketDataAccessor<SubjectData>("subjectData", "updateSubjects", {
   reload: "/api/subjects"
 });
-export const substitutionsData = createDataAccessor<SubstitutionsData>("substitutionsData", {
+export const substitutionsData = createSocketDataAccessor<SubstitutionsData>("substitutionsData", "updateSubstitutions", {
   reload: "/api/substitutions"
 });
 export const teamsData = createSocketDataAccessor<TeamsData>("teamsData", "updateTeams", {
@@ -1548,6 +1592,8 @@ export const uploadData = createSocketDataAccessor<UploadData>("uploadData", "up
 export const uploadRequestsData = createSocketDataAccessor<UploadRequestsData>("uploadRequestsData", "updateUploadRequests", {
   reload: "/api/uploads/requests"
 });
+
+substitutionsData.on("change", () => classSubstitutionsData.reload())
 
 async function onUnavailable(): Promise<void> {
   $("#unavailable-hint").show();
