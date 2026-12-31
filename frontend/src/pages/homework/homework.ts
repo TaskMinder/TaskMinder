@@ -141,8 +141,8 @@ async function renderHomeworkList(): Promise<void> {
     const assignmentDate = getDisplayDate(homework.assignmentDate, {relativeDirection: RelativeDirection.PAST});
     const submissionDate = getDisplayDate(homework.submissionDate, {relativeDirection: RelativeDirection.FUTURE});
 
-    const author = currentClassMemberData.find(m => m.accountId === homework.authorAccountId)
-    const lastEditor = currentClassMemberData.find(m => m.accountId === homework.lastEditorAccountId)
+    const author = currentClassMemberData.find(m => m.accountId === homework.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === homework.lastEditorAccountId);
 
     // The template for a homework with checkbox and edit options
     const template = $(`
@@ -180,11 +180,11 @@ async function renderHomeworkList(): Promise<void> {
                 <i class="fas fa-clone opacity-75" aria-hidden="true"></i> Duplizieren
               </button>
               <hr class="dropdown-divider">
-              ${(homework.isPersonal || homework.lastEditorAccountId === user.accountId) ? "" :
-                `<a class="dropdown-item dropdown-item-danger homework-report" href="/contact?concern=report&targetType=homework&targetId=${homeworkId}">
+              ${(homework.isPersonal || (homework.authorAccountId === user.accountId && homework.lastEditorAccountId === user.accountId)) ? "" :
+    `<a class="dropdown-item dropdown-item-danger homework-report" href="/contact?concern=report&targetType=homework&targetId=${homeworkId}">
                   <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
                 </a>`
-              }
+}
               <button class="dropdown-item dropdown-item-danger homework-delete" data-id="${homeworkId}">
                 <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
               </button>

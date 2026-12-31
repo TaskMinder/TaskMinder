@@ -65,7 +65,8 @@ type ReportDetails = {
 };
 
 const BAN = {
-  hint: "Sperrt den Account für ganz TaskMinder und entfernt es aus seiner Klasse. Hat die Klasse dann keinen Admin, wird das längste Mitglied Admin.",
+  hint: "Sperrt den Account für ganz TaskMinder und entfernt es aus seiner Klasse. "
+    + "Hat die Klasse dann keinen Admin, wird das längste Mitglied Admin.",
   reason: "Pflicht: Der gesperrte Account und Melder mit E-Mail-Adresse lesen sie.",
   rotate: "Sonst kann der gesperrte Account sich abmelden und anonym weitermachen."
 };

@@ -238,16 +238,16 @@ async function renderTeamList(): Promise<void> {
     changedAnything();
 
     const newVal = $(this).val()?.toString() ?? "";
-    const sameTeamNameInputs = $(".team:not(.is-deleted) .team-name-input").filter((_, el) => (el as HTMLInputElement).value === newVal)
+    const sameTeamNameInputs = $(".team:not(.is-deleted) .team-name-input").filter((_, el) => (el as HTMLInputElement).value === newVal);
     if (newVal === "") {
-      $(this).addClass("is-invalid").find("~ .invalid-feedback").text("Teamnamen dürfen nicht leer sein!")
+      $(this).addClass("is-invalid").find("~ .invalid-feedback").text("Teamnamen dürfen nicht leer sein!");
     }
     else if (sameTeamNameInputs.length > 1) {
-      sameTeamNameInputs.addClass("is-invalid").find("~ .invalid-feedback").text("Teamnamen müssen eindeutig sein!")
+      sameTeamNameInputs.addClass("is-invalid").find("~ .invalid-feedback").text("Teamnamen müssen eindeutig sein!");
     }
     else if ($(this).hasClass("is-invalid")) {
-      $(this).removeClass("is-invalid")
-      $(".team:not(.is-deleted) .team-name-input.is-invalid").trigger("input")
+      $(this).removeClass("is-invalid");
+      $(".team:not(.is-deleted) .team-name-input.is-invalid").trigger("input");
     }
 
     $("#teams-save").prop("disabled", $(".team:not(.is-deleted) .team-name-input").hasClass("is-invalid"));
@@ -804,7 +804,7 @@ async function renderTimetable(): Promise<void> {
       thisLesson.find(".lesson-end-time").addClass("is-invalid").find("~ .invalid-feedback").text("Die Stunde muss eine Endzeit haben!");
     }
     else {
-      thisLesson.find(".lesson-end-time").removeClass("is-invalid")
+      thisLesson.find(".lesson-end-time").removeClass("is-invalid");
     }
     $("#timetable-save").prop("disabled", $(".lesson-end-time").hasClass("is-invalid"));
   });
@@ -849,7 +849,7 @@ async function renderTimetable(): Promise<void> {
 export async function updateClassInfo(): Promise<void> {
   const currentClassInfo = await classInfo();
 
-  $("#report-class-button").attr("href", `/contact?concern=report&targetType=class&targetId=${user.classId}`)
+  $("#report-class-button").attr("href", `/contact?concern=report&targetType=class&targetId=${user.classId}`);
 
   const classCode = currentClassInfo.classCode;
   $("#class-code").val(classCode);

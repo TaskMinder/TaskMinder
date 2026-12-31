@@ -129,8 +129,8 @@ async function renderUploadList(): Promise<void> {
       TEXT: "<i class=\"fs-3 far fa-file-lines\" aria-hidden='true'></i>"
     }[uploadType] ?? "";
 
-    const author = currentClassMemberData.find(m => m.accountId === upload.authorAccountId)
-    const lastEditor = currentClassMemberData.find(m => m.accountId === upload.lastEditorAccountId)
+    const author = currentClassMemberData.find(m => m.accountId === upload.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === upload.lastEditorAccountId);
 
     const buttons = `
       <button class="btn btn-sm btn-semivisible upload-edit"
@@ -154,11 +154,11 @@ async function renderUploadList(): Promise<void> {
             <i class="fas fa-copy opacity-75" aria-hidden="true"></i> Link kopieren
           </button>
           <hr class="dropdown-divider">
-          ${(upload.lastEditorAccountId === user.accountId) ? "" :
-            `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=upload&targetId=${uploadId}">
+          ${(upload.authorAccountId === user.accountId && upload.lastEditorAccountId === user.accountId) ? "" :
+    `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=upload&targetId=${uploadId}">
               <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
             </a>`
-          }
+}
           <button class="dropdown-item dropdown-item-danger upload-delete" data-id="${uploadId}">
             <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
           </button>

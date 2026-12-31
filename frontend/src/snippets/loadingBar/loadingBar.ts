@@ -76,6 +76,10 @@ async function fetchSite(url: string): Promise<Response> {
   return res;
 }
 
+function getLoadedUrl(res: Response, url: string): string {
+  return res.redirected ? res.url : url.split("#")[0];
+}
+
 export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promise<void> {
   if (await unsavedChanges()) {
     const leave = await confirmUnsavedChanges();
@@ -103,7 +107,7 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
       const doc = await res.text();
       app = $(doc).find("#app").html();
       toasts = $(doc).filter(".toast-container").children();
-      resUrl = res.url;
+      resUrl = getLoadedUrl(res, url);
     }
     catch {
       clearInterval(interval);

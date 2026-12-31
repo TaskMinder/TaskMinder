@@ -6,7 +6,7 @@ import { createFeedbackTypeBody } from "../schemas/feedback.schema.js";
 
 const TYPE_LABELS: Record<createFeedbackTypeBody["type"], string> = {
   bug: "Bug",
-  feature: "Feature"
+  feedback: "Feedback"
 };
 const USER_AGENT_MAX_LENGTH = 300;
 

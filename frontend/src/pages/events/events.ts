@@ -86,8 +86,8 @@ async function renderEventList(): Promise<void> {
       timeSpan.append(startDate);
     }
 
-    const author = currentClassMemberData.find(m => m.accountId === event.authorAccountId)
-    const lastEditor = currentClassMemberData.find(m => m.accountId === event.lastEditorAccountId)
+    const author = currentClassMemberData.find(m => m.accountId === event.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === event.lastEditorAccountId);
 
     const variant =  `data-variant="event-${eventTypeId}"`;
     const buttons = `
@@ -112,11 +112,11 @@ async function renderEventList(): Promise<void> {
             <i class="fas fa-share-from-square opacity-75" ${variant} aria-hidden="true"></i> Teilen
           </button>
           <hr class="dropdown-divider">
-          ${(event.isPersonal || event.lastEditorAccountId === user.accountId) ? "" :
-            `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=event&targetId=${eventId}">
+          ${(event.isPersonal || (event.authorAccountId === user.accountId && event.lastEditorAccountId === user.accountId)) ? "" :
+    `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=event&targetId=${eventId}">
               <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
             </a>`
-          }
+}
           <button class="dropdown-item dropdown-item-danger event-delete" data-id="${eventId}">
             <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
           </button>

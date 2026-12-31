@@ -6,7 +6,7 @@ The iOS Swift project lives in a separate repository. Sections 1-7 are in work o
 
 | Step | Scope | Status |
 |------|-------|--------|
-| v2.4.0 (web/backend) | Reports, moderation, word filter, feedback; required before any public iOS build | Backend + moderation panel on `develop` (PR #149); report/feedback UI open; live is still v2.3.2 |
+| v2.4.0 (web/backend) | Reports, moderation, word filter, feedback; required before any public iOS build | Complete on `develop` (backend, moderation panel, report/feedback UI), not released yet; live is still v2.3.2 |
 | Public beta (iOS, no notifications) | TestFlight external testing; web hardening in 2.4.x/2.5.0 (TBD) | iOS shell basics done; no paid Apple account |
 | Store release v2.5.0 (iOS, notifications) | App Store Germany, push via APNs | Not started |
 
@@ -24,7 +24,7 @@ The iOS Swift project lives in a separate repository. Sections 1-7 are in work o
 
 - [ ] iOS release owner + backup (App Store Connect, signing keys, submissions, incidents).
 - [ ] Native bridge small and versioned; web/backend stay compatible with the oldest supported app version.
-- [ ] Back navigation: standalone mode replaces history (`loadingBar.ts:118`), so swipe-back (currently on in the shell) has nothing to return to. Decide before enabling standalone.
+- [ ] Back navigation: standalone mode replaces history (`loadingBar.ts:122`), so swipe-back (currently on in the shell) has nothing to return to. Decide before enabling standalone.
 
 ## Product scope
 
@@ -38,12 +38,13 @@ The iOS Swift project lives in a separate repository. Sections 1-7 are in work o
 ## 1. Moderation, policy, privacy (blocks any public build)
 
 - [x] Backend for guideline 1.2 (v2.4.0, on `develop`): reports on items, accounts and the own class; bans and moderation panel; blocked words censored to `***` (usernames refused); DSA contact points; `support@taskminder.de` on legal pages and landing.
-- [ ] In-app report and feedback UI: nothing calls `/api/reports` or `/api/feedback` yet. Plus support contact visible in the app (not only legal pages), block/hide design for shared class data.
+- [x] In-app report and feedback UI (v2.4.0, on `develop`): "Melden" on homework, events, uploads, members and the class; `/contact` for reports, bugs and feedback. Support contact visible in the app (`/contact`, footer), not only on legal pages.
+- [ ] Block/hide design for shared class data.
 - [x] Terms cover user-generated content: reports, moderation, appeals, word filter, feedback (v2.4.0). Keep upload filtering, rate limits, audit data, response procedures.
 - [ ] Qualified review: target age, "16 or parental permission" rule, age rating, minors, teacher names, files, parental consent, German/EU data protection.
 - [ ] Privacy policy and in-app text cover the iOS app: Apple processing, purpose, retention, deletion, transfers; APNs tokens at store release. Done in v2.4.0: reports, moderation, feedback, Brevo mails (third-party section now names the exception).
 - [ ] Account deletion handles shared content, is easy to find in-app, later removes push installations.
-- [ ] Remove or externally open Ko-fi links (`navbar.html:142-143`).
+- [ ] Remove or externally open Ko-fi links (`navbar.html:150-151`).
 - [ ] AGPL-3.0-only and asset obligations for the iOS repo and App Store.
 
 ## 2. Account and App Store setup
@@ -57,14 +58,14 @@ The iOS Swift project lives in a separate repository. Sections 1-7 are in work o
 ## 3. Web hardening (beta gate)
 
 **Offline data isolation** (blocks the beta)
-- [ ] Per-identity cache names; currently version-only (`sw.ts:181-182`), so isolation relies on v2.4.0 clearing caches/queue on identity change (`syncOfflineIdentity`, `global.ts:1383`). Verify account switching on web and iOS.
-- [ ] Tag queued writes with account/class (`queueRequest`, `global.ts:781`), surface discarded/failed writes.
+- [ ] Per-identity cache names; currently version-only (`sw.ts:181-182`), so isolation relies on v2.4.0 clearing caches/queue on identity change (`syncOfflineIdentity`, `global.ts:1451`). Verify account switching on web and iOS.
+- [ ] Tag queued writes with account/class (`queueRequest`, `global.ts:789`), surface discarded/failed writes.
 - [ ] Keep session routes out of private caching; audit cached API routes (`API_ROUTES`, `sw.ts:64`).
 - [ ] Service worker compatible across active pages, maintenance, backend changes, two deployments.
 
 **Shell detection**
 - [ ] Detect the native bridge only on the trusted origin; hide install prompts and donation links in the shell.
-- [ ] Treat the shell as standalone. `isStandalone` (`global.ts:39`) is false in `WKWebView`: internal links use `window.open` (`richTextarea.ts:55`, `fileViewer.ts:271`), navigation pushes history (`loadingBar.ts:121`), Settings shows the add-to-Home-Screen notice (`settings.ts:963`). Use the bridge; user-agent suffix only for cosmetics. Depends on the back-navigation decision.
+- [ ] Treat the shell as standalone. `isStandalone` (`global.ts:39`) is false in `WKWebView`: internal links use `window.open` (`richTextarea.ts:55`, `fileViewer.ts:271`), navigation pushes history (`loadingBar.ts:125`), Settings shows the add-to-Home-Screen notice (`settings.ts:986`). Use the bridge; user-agent suffix only for cosmetics. Depends on the back-navigation decision.
 
 **Universal Links**
 - [ ] Serve `/.well-known/apple-app-site-association` as `application/json` on `app.taskminder.de`, no redirects (nginx only has `acme-challenge` there). Needs the paid team ID.
@@ -89,7 +90,7 @@ The iOS Swift project lives in a separate repository. Sections 1-7 are in work o
 **WebView behavior**
 - [ ] Native retry screen for failed main-frame loads and the SW offline page (503 + `X-TaskMinder-Offline: 1`).
 - [ ] Observe `WKWebView.themeColor` for status bar and background.
-- [ ] `<a download href="blob:…">` via `WKDownload` + share sheet/QuickLook (`.ics` in `events.ts:438-442`, uploads in `uploads.ts:549`).
+- [ ] `<a download href="blob:…">` via `WKDownload` + share sheet/QuickLook (`.ics` in `events.ts:457-461`, uploads in `uploads.ts:562`).
 
 **Polish**
 - [ ] Loading states, sharing/copying, PDF preview, keyboard, accessibility, launch appearance, release logging. Optional dark/tinted icons.

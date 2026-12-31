@@ -4,7 +4,7 @@ All changes are grouped by type and the latest version appears first.
 
 ---
 
-## \[v2.4.0] - 2026-12-??
+## \[v2.4.0] - 2027-01-??
 
 ### Breaking Changes
 * chore(deploy): require docker secrets `brevo_api_key.txt` and `moderation_password.txt`, moderation panel served at `moderation.<domain>`
@@ -13,7 +13,7 @@ All changes are grouped by type and the latest version appears first.
 * feat(report): let class members (also anonymous) report shared items, accounts and their class
 * feat(moderation): add password-protected moderation panel with bans and reporter mails
 * feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words
-* feat(feedback): let everyone except banned accounts (also without login or class) send bug reports and feature requests, mailed to support@taskminder.de
+* feat(feedback): let everyone except banned accounts (also without login or class) send bug reports and feedback, mailed to support@taskminder.de
 * feat(homework/events/uploads): return account ids of author (uploader) and last editor
 * feat(demo): visitors can edit homework and events of the demo class; every 15 minutes it is restored as its admins left it
 * feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes

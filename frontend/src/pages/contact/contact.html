@@ -64,7 +64,7 @@
               <textarea type="text" class="form-control" id="report-description" rows="5" maxlength="1000"></textarea>
             </div>
 
-            <button class="btn btn-primary w-100 fw-bold submit-button" id="report-submit">Abschicken</button>
+            <button class="btn btn-primary w-100 fw-bold" id="report-submit">Abschicken</button>
           </div>
         </div>
 
@@ -90,7 +90,7 @@
             <a href="https://github.com/TaskMinder/TaskMinder/issues">erstelle einen GitHub-Issue</a>.
           </div>
 
-          <button class="btn btn-primary w-100 fw-bold submit-button" disabled id="bug-submit">Abschicken</button>
+          <button class="btn btn-primary w-100 fw-bold" disabled id="bug-submit">Abschicken</button>
         </div>
 
         <div class="contact-form" id="feedback-form">
@@ -108,7 +108,7 @@
             <textarea type="text" class="form-control feedback-input" id="feedback-description" rows="5" maxlength="2000"></textarea>
           </div>
 
-          <button class="btn btn-primary w-100 fw-bold submit-button" disabled id="feedback-submit">Abschicken</button>
+          <button class="btn btn-primary w-100 fw-bold" disabled id="feedback-submit">Abschicken</button>
         </div>
 
         <div class="ds-flex flex-column flex-md-row align-items-md-center gap-1 gap-md-2 mt-3" id="attach-email-wrapper">
@@ -137,6 +137,35 @@
         <div class="toast-body">
           Du hast das heutige Limit an Meldungen für die angegebene E-Mail-Adresse erreicht. Du kannst fortfahren, wenn du die Antwort
           per E-Mail deaktivierst, oder auf morgen wartest.
+        </div>
+      </div>
+
+      <div id="error-daily-limit-toast" class="toast">
+        <div class="toast-progress-bar bg-danger"></div>
+        <div class="toast-header bg-danger text-body-bg">
+          <b class="me-auto">Limit erreicht</b>
+          <button type="button" class="btn-close btn-close-invert" data-bs-dismiss="toast" aria-label="Schließen"></button>
+        </div>
+        <div class="toast-body">Das heutige Limit für Meldungen und Feedback ist erreicht. Bitte versuche es morgen erneut.</div>
+      </div>
+
+      <div id="error-report-target-gone-toast" class="toast">
+        <div class="toast-progress-bar bg-danger"></div>
+        <div class="toast-header bg-danger text-body-bg">
+          <b class="me-auto">Nicht mehr verfügbar</b>
+          <button type="button" class="btn-close btn-close-invert" data-bs-dismiss="toast" aria-label="Schließen"></button>
+        </div>
+        <div class="toast-body">Der gemeldete Inhalt oder Nutzer ist in deiner Klasse nicht mehr verfügbar.</div>
+      </div>
+
+      <div id="already-reported-toast" class="toast">
+        <div class="toast-progress-bar bg-warning"></div>
+        <div class="toast-header bg-warning text-body-bg">
+          <b class="me-auto">Bereits gemeldet</b>
+          <button type="button" class="btn-close btn-close-invert" data-bs-dismiss="toast" aria-label="Schließen"></button>
+        </div>
+        <div class="toast-body">
+          Du hast diesen Inhalt bereits gemeldet. Wir prüfen ihn noch, deine neuen Angaben wurden nicht gespeichert.
         </div>
       </div>
     </div>

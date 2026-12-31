@@ -2,7 +2,7 @@ import { monthNames, onlyThisSite, user } from "../../global/global.js";
 
 export function init(): Promise<void> {
   $("#banned-account-username").text(user.username);
-  const bannedAt = new Date(user.ban?.bannedAt ?? 0)
+  const bannedAt = new Date(user.ban?.bannedAt ?? 0);
   $("#banned-at").text(`${bannedAt.getDate()}. ${monthNames[bannedAt.getMonth()]} ${bannedAt.getFullYear()}`);
   $("#ban-basis").text(user.ban?.basis ? {
     terms: "Verstoß gegen TaskMinders Nutzungsbedingungen",

@@ -1,156 +1,143 @@
-import { ajax, getInputValue, makeButtonShowCheck, showButtonLoading, user } from "../../global/global.js";
+import {
+  ajax,
+  DAILY_LIMIT_TEXT,
+  getInputValue,
+  makeButtonShowCheck,
+  REPORT_EMAIL_LIMIT_TEXT,
+  REPORT_TARGET_GONE_TEXT,
+  showButtonLoading,
+  user
+} from "../../global/global.js";
 import { AjaxError } from "../../global/types.js";
 
 // Same regex as zod (https://zod.dev/api?id=emails#emails)
-const emailRegex = /^(?!\.)(?!.*\.\.)([a-z0-9_'+\-\.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9\-]*\.)+[a-z]{2,}$/i
+const emailRegex = /^(?!\.)(?!.*\.\.)([a-z0-9_'+\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
+
+function isEmpty(selector: string): boolean {
+  return getInputValue($(selector)).trim() === "";
+}
+
+function updateSubmitButtons(): void {
+  const emailInvalid = $("#attach-email-check").prop("checked") && !emailRegex.test(getInputValue($("#attach-email")));
+  $("#attach-email").toggleClass("is-invalid", emailInvalid);
+
+  const descriptionMissing = urlParams.get("targetType") === "class" && isEmpty("#report-description");
+  $("#report-submit").prop("disabled", emailInvalid || descriptionMissing);
+  $("#bug-submit").prop("disabled", emailInvalid || isEmpty("#bug-title") || isEmpty("#bug-description"));
+  $("#feedback-submit").prop("disabled", emailInvalid || isEmpty("#feedback-title") || isEmpty("#feedback-description"));
+}
+
+async function submitForm(button: JQuery<HTMLElement>, url: string, body: Record<string, unknown>): Promise<void> {
+  try {
+    const ajaxPromise = ajax("POST", url, {
+      body: {
+        ...body,
+        ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
+      },
+      expectedErrors: [
+        { status: 404, responseText: REPORT_TARGET_GONE_TEXT },
+        { status: 429, responseText: REPORT_EMAIL_LIMIT_TEXT },
+        { status: 429, responseText: DAILY_LIMIT_TEXT }
+      ],
+      queueable: true
+    });
+
+    await showButtonLoading(button, ajaxPromise);
+
+    const res = await ajaxPromise;
+    if (res.status === 200) $("#already-reported-toast").toast("show");
+    else if (res.ok) makeButtonShowCheck(button, 1000);
+  }
+  catch (e) {
+    const { responseText } = e as AjaxError;
+    if (responseText === REPORT_EMAIL_LIMIT_TEXT) $("#error-rate-limit-toast").toast("show");
+    else if (responseText === DAILY_LIMIT_TEXT) $("#error-daily-limit-toast").toast("show");
+    else if (responseText === REPORT_TARGET_GONE_TEXT) $("#error-report-target-gone-toast").toast("show");
+  }
+}
 
 export function init(): Promise<void> {
   $(".contact-form, #attach-email-wrapper").hide();
 
   $("#contact-concern .btn-check").prop("checked", false).on("click", () => {
     $(".contact-form").hide();
-  })
+  });
 
   $("#contact-concern-report").on("click", () => {
     $("#report-form").show();
     $("#attach-email-wrapper").toggle((user.classJoined ?? false) && urlParams.has("targetType") && urlParams.has("targetId"));
-  })
+  });
 
   $("#contact-concern-bug").on("click", () => {
     $("#bug-form, #attach-email-wrapper").show();
   });
 
   $("#contact-concern-feedback").on("click", () => {
-    $("#feedback-form, #attach-email-wrapper").show()
+    $("#feedback-form, #attach-email-wrapper").show();
   });
 
   urlParams = new URLSearchParams(globalThis.location.search);
 
   if (user.classJoined && urlParams.get("concern") === "report") {
-    $("#contact-concern-report").trigger("click")
+    $("#contact-concern-report").trigger("click");
   }
   else if (urlParams.get("concern") === "bug") {
-    $("#contact-concern-bug").trigger("click")
+    $("#contact-concern-bug").trigger("click");
   }
   else if (urlParams.get("concern") === "feedback") {
-    $("#contact-concern-feedback").trigger("click")
+    $("#contact-concern-feedback").trigger("click");
   }
 
   if (user.classJoined && urlParams.has("targetType") && urlParams.has("targetId")) {
-    $("#report-no-target").hide()
+    $("#report-no-target").hide();
 
     if (urlParams.get("targetType") === "class") {
-      $("#report-submit").prop("disabled", true)
-      $('label[for="report-description"] span').hide()
-      
-      $("#report-description").on("input", function () {
-        $("#report-submit").prop("disabled", getInputValue($(this)).trim() === "")
-      })
+      $('label[for="report-description"] span').hide();
     }
   }
   else {
-    $("#report-form-body").hide()
+    $("#report-form-body").hide();
   }
 
   if (! user.classJoined) {
-    $("#contact-concern-report, #contact-concern-report + label").remove()
+    $("#contact-concern-report, #contact-concern-report + label").remove();
   }
 
-  $("#report-description").val("")
-  $("#report-category").val("other")
+  $("#report-category").val("other");
+  $("#report-description, .bug-input, .feedback-input").val("").on("input", updateSubmitButtons);
 
-  $(".bug-input").on("input", () => {
-    $("#bug-submit").prop("disabled", (
-      getInputValue($("#bug-title"), "").trim() === ""
-      || getInputValue($("#bug-description"), "").trim() === ""
-    ))
-  }).val("").trigger("input")
-
-  $(".feedback-input").on("input", () => {
-    $("#feedback-submit").prop("disabled", (
-      getInputValue($("#feedback-title"), "").trim() === ""
-      || getInputValue($("#feedback-description"), "").trim() === ""
-    ))
-  }).val("").trigger("input");
-
-  function checkEmail() {
-    const valid = (! $("#attach-email-check").prop("checked")) || emailRegex.test(getInputValue($("#attach-email")))
-    $("#attach-email").toggleClass("is-invalid", !valid)
-    $(".submit-button").prop("disabled", !valid)
-  }
-
-  $("#attach-email-check").prop("checked", false).on("change", checkEmail)
+  $("#attach-email-check").prop("checked", false).on("change", updateSubmitButtons);
   $("#attach-email").val("").on("change", function () {
-    if (getInputValue($(this)) !== "") $("#attach-email-check").prop("checked", true)
-    checkEmail()
-  })
+    if (getInputValue($(this)) !== "") $("#attach-email-check").prop("checked", true);
+    updateSubmitButtons();
+  });
+  updateSubmitButtons();
 
-  $("#report-submit").on("click", async () => {
-    const reportData = {
+  $("#report-submit").on("click", function () {
+    submitForm($(this), "/api/reports", {
       targetType: urlParams.get("targetType"),
       targetId: Number.parseInt(urlParams.get("targetId") ?? ""),
       category: $("#report-category").val(),
-      description: $("#report-description").val(),
-      ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
-    }
+      description: $("#report-description").val()
+    });
+  });
 
-    try {
-      const ajaxPromise = ajax("POST", "/api/reports", {
-        body: reportData,
-        expectedErrors: [
-          { status: 429, responseText: "Too many reports with this email address today. Send it without email address or try again tomorrow" },
-        ],
-        queueable: true
-      });
-
-      await showButtonLoading($("#report-submit"), ajaxPromise);
-      
-      makeButtonShowCheck($("#report-submit"), 1000);
-    }
-    catch (e) {
-      const err = e as AjaxError;
-      if (err.status === 429) {
-        $("#error-rate-limit-toast").toast("show")
-      }
-    }
-  })
-
-  $("#bug-submit").on("click", async () => {
-    const bugData = {
+  $("#bug-submit").on("click", function () {
+    submitForm($(this), "/api/feedback", {
       type: "bug",
       title: $("#bug-title").val(),
-      description: $("#bug-description").val(),
-      ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
-    }
-
-    const ajaxPromise = ajax("POST", "/api/feedback", {
-      body: bugData,
-      queueable: true
+      description: $("#bug-description").val()
     });
+  });
 
-    await showButtonLoading($("#bug-submit"), ajaxPromise);
-    
-    makeButtonShowCheck($("#bug-submit"), 1000);
-  })
-
-  $("#feedback-submit").on("click", async () => {
-    const feedbackData = {
+  $("#feedback-submit").on("click", function () {
+    submitForm($(this), "/api/feedback", {
       type: "feedback",
       title: $("#feedback-title").val(),
-      description: $("#feedback-description").val(),
-      ...($("#attach-email-check").prop("checked") ? { contactEmail: $("#attach-email").val() } : {})
-    }
-
-    const ajaxPromise = ajax("POST", "/api/feedback", {
-      body: feedbackData,
-      queueable: true
+      description: $("#feedback-description").val()
     });
+  });
 
-    await showButtonLoading($("#feedback-submit"), ajaxPromise);
-    
-    makeButtonShowCheck($("#feedback-submit"), 1000);
-  })
-  
   return Promise.resolve();
 }
 

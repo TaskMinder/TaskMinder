@@ -313,12 +313,13 @@ export function $cloneTemplate(selector: string, settings?: {id?: string, dataId
 
   if (disabled !== undefined) {
     children.find("[disabled]").addBack("[disabled]").each(function () {
-    if (disabled) {
-      $(this).attr("disabled", "");
-    } else {
-      $(this).removeAttr("disabled");
-    }
-  });
+      if (disabled) {
+        $(this).attr("disabled", "");
+      }
+      else {
+        $(this).removeAttr("disabled");
+      }
+    });
   }
   return children;
 }
@@ -827,144 +828,144 @@ async function getRequestDescription(req: SerializedRequest): Promise<string> {
   path = path.replaceAll(/\/\d+/g, "/:id");
 
   switch (req.method + " " + path) {
-    case "POST /events": {
-      return `Ereignis "${getText(jsonBody.name)}" hinzufügen`;
-    }
-    case "PATCH /events/:id": {
-      return `Ereignis zu "${getText(jsonBody.name)}" bearbeiten`;
-    }
-    case "DELETE /events/:id": {
+  case "POST /events": {
+    return `Ereignis "${getText(jsonBody.name)}" hinzufügen`;
+  }
+  case "PATCH /events/:id": {
+    return `Ereignis zu "${getText(jsonBody.name)}" bearbeiten`;
+  }
+  case "DELETE /events/:id": {
+    await eventData.init();
+    const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
+    return `Ereignis "${getText(name)}" löschen`;
+  }
+  case "PATCH /events/:id/pin": {
+    await eventData.init();
+    const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
+    return `Ereignis "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+  }
+  case "POST /homework": {
+    return `Hausaufgabe "${getText(jsonBody.content, true)}" hinzufügen`;
+  }
+  case "PATCH /homework/:id": {
+    return `Hausaufgabe zu "${getText(jsonBody.content, true)}" bearbeiten`;
+  }
+  case "DELETE /homework/:id": {
+    await homeworkData.init();
+    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+    return `Hausaufgabe "${getText(content, true)}" löschen`;
+  }
+  case "PATCH /homework/:id/check": {
+    await homeworkData.init();
+    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+    return `Hausaufgabe "${getText(content, true)}" ${jsonBody.checkStatus === true ? "erledigt" : "nicht erledigt"}`;
+  }
+  case "PATCH /homework/:id/pin": {
+    await homeworkData.init();
+    const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
+    return `Hausaufgabe "${getText(content, true)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+  }
+  case "POST /uploads": {
+    const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
+    const name = match ? match[1].trim() : "?";
+    return `Datei "${getText(name)}" hochladen`;
+  }
+  case "PATCH /uploads/:id": {
+    const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
+    const name = match ? match[1].trim() : "?";
+    return `Datei zu "${getText(name)}" bearbeiten`;
+  }
+  case "DELETE /uploads/:id": {
+    await uploadData.init();
+    const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
+    return `Datei "${getText(name)}" löschen`;
+  }
+  case "PATCH /uploads/:id/pin": {
+    await uploadData.init();
+    const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
+    return `Datei "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+  }
+  case "POST /uploads/requests": {
+    return `Anfrage für Datei "${getText(jsonBody.uploadRequestName)}" hinzufügen`;
+  }
+  case "DELETE /uploads/requests/:id": {
+    await uploadRequestsData.init();
+    const name = (await uploadRequestsData()).find(u => u.uploadRequestId === ids[0])?.uploadRequestName ?? "?";
+    return `Anfrage für Datei "${getText(name)}" löschen`;
+  }
+
+  case "PUT /teams/joined": {
+    return "Beigetretene Teams auswählen";
+  }
+  case "PATCH /classes/:id/name": {
+    return `Klassennamen zu ${getText(jsonBody.classDisplayName)} ändern`;
+  }
+  case "PATCH /classes/:id/code": {
+    return "Neuen Klassencode anfordern";
+  }
+  case "POST /classes/:id/upgrade-test-class": {
+    return "Testklasse zu normaler Klasse machen";
+  }
+  case "PATCH /classes/:id/default-permission": {
+    return "Standardrolle der Klasse ändern";
+  }
+  case "DELETE /classes/:id/members": {
+    return "Einige Klassenmitglieder entfernen";
+  }
+  case "PATCH /classes/:id/members/permissions": {
+    return "Berechtigungen einiger Klassenmitglieder ändern";
+  }
+  case "PUT /teams": {
+    return "Verfügbare Teams bearbeiten";
+  }
+  case "PUT /events/types": {
+    return "Verfügbare Ereignisarten bearbeiten";
+  }
+  case "PUT /subjects": {
+    return "Verfügbare Fächer bearbeiten";
+  }
+  case "PUT /lessons": {
+    return "Stundenplan bearbeiten";
+  }
+
+  case "POST /reports": {
+    switch (jsonBody.targetType) {
+    case "event": {
       await eventData.init();
-      const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
-      return `Ereignis "${getText(name)}" löschen`;
+      const name = (await eventData()).find(e => e.eventId === jsonBody.targetId)?.name ?? "?";
+      return `Ereignis "${getText(name)}" melden`;
     }
-    case "PATCH /events/:id/pin": {
-      await eventData.init();
-      const name = (await eventData()).find(e => e.eventId === ids[0])?.name ?? "?";
-      return `Ereignis "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
-    }
-    case "POST /homework": {
-      return `Hausaufgabe "${getText(jsonBody.content, true)}" hinzufügen`;
-    }
-    case "PATCH /homework/:id": {
-      return `Hausaufgabe zu "${getText(jsonBody.content, true)}" bearbeiten`;
-    }
-    case "DELETE /homework/:id": {
+    case "homework": {
       await homeworkData.init();
-      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-      return `Hausaufgabe "${getText(content, true)}" löschen`;
+      const content = (await homeworkData()).find(h => h.homeworkId === jsonBody.targetId)?.content ?? "?";
+      return `Hausaufgabe "${getText(content, true)}" melden`;
     }
-    case "PATCH /homework/:id/check": {
-      await homeworkData.init();
-      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-      return `Hausaufgabe "${getText(content, true)}" ${jsonBody.checkStatus === true ? "erledigt" : "nicht erledigt"}`;
-    }
-    case "PATCH /homework/:id/pin": {
-      await homeworkData.init();
-      const content = (await homeworkData()).find(h => h.homeworkId === ids[0])?.content ?? "?";
-      return `Hausaufgabe "${getText(content, true)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
-    }
-    case "POST /uploads": {
-      const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
-      const name = match ? match[1].trim() : "?";
-      return `Datei "${getText(name)}" hochladen`;
-    }
-    case "PATCH /uploads/:id": {
-      const match = /name="uploadName"\r?\n\r?\n([\s\S]*?)\r?\n------/.exec(textBody);
-      const name = match ? match[1].trim() : "?";
-      return `Datei zu "${getText(name)}" bearbeiten`;
-    }
-    case "DELETE /uploads/:id": {
+    case "upload": {
       await uploadData.init();
-      const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
-      return `Datei "${getText(name)}" löschen`;
+      const name = (await uploadData()).uploads.find(u => u.uploadId === jsonBody.targetId)?.uploadName ?? "?";
+      return `Datei "${getText(name)}" melden`;
     }
-    case "PATCH /uploads/:id/pin": {
-      await uploadData.init();
-      const name = (await uploadData()).uploads.find(u => u.uploadId === ids[0])?.uploadName ?? "?";
-      return `Datei "${getText(name)}" ${jsonBody.pinStatus === true ? "anheften" : "lösen"}`;
+    case "account": {
+      await classMemberData.init();
+      const name = (await classMemberData()).find(m => m.accountId === jsonBody.targetId)?.username ?? "";
+      return `Nutzer ${getText(name)} melden`;
     }
-    case "POST /uploads/requests": {
-      return `Anfrage für Datei "${getText(jsonBody.uploadRequestName)}" hinzufügen`;
+    case "class": {
+      return "Aktuelle Klasse melden";
     }
-    case "DELETE /uploads/requests/:id": {
-      await uploadRequestsData.init();
-      const name = (await uploadRequestsData()).find(u => u.uploadRequestId === ids[0])?.uploadRequestName ?? "?";
-      return `Anfrage für Datei "${getText(name)}" löschen`;
-    }
-
-    case "PUT /teams/joined": {
-      return "Beigetretene Teams auswählen";
-    }
-    case "PATCH /classes/:id/name": {
-      return `Klassennamen zu ${getText(jsonBody.classDisplayName)} ändern`;
-    }
-    case "PATCH /classes/:id/code": {
-      return "Neuen Klassencode anfordern";
-    }
-    case "POST /classes/:id/upgrade-test-class": {
-      return "Testklasse zu normaler Klasse machen";
-    }
-    case "PATCH /classes/:id/default-permission": {
-      return "Standardrolle der Klasse ändern";
-    }
-    case "DELETE /classes/:id/members": {
-      return "Einige Klassenmitglieder entfernen";
-    }
-    case "PATCH /classes/:id/members/permissions": {
-      return "Berechtigungen einiger Klassenmitglieder ändern";
-    }
-    case "PUT /teams": {
-      return "Verfügbare Teams bearbeiten";
-    }
-    case "PUT /events/types": {
-      return "Verfügbare Ereignisarten bearbeiten";
-    }
-    case "PUT /subjects": {
-      return "Verfügbare Fächer bearbeiten";
-    }
-    case "PUT /lessons": {
-      return "Stundenplan bearbeiten";
-    }
-
-    case "POST /reports": {
-      switch (jsonBody.targetType) {
-        case "event": {
-          await eventData.init();
-          const name = (await eventData()).find(e => e.eventId === jsonBody.targetId)?.name ?? "?";
-          return `Ereignis "${getText(name)}" melden`;
-        }
-        case "homework": {
-          await homeworkData.init();
-          const content = (await homeworkData()).find(h => h.homeworkId === jsonBody.targetId)?.content ?? "?";
-          return `Hausaufgabe "${getText(content, true)}" melden`;
-        }
-        case "upload": {
-          await uploadData.init();
-          const name = (await uploadData()).uploads.find(u => u.uploadId === jsonBody.targetId)?.uploadName ?? "?";
-          return `Datei "${getText(name)}" melden`;
-        }
-        case "account": {
-          await classMemberData.init();
-          const name = (await classMemberData()).find(m => m.accountId === jsonBody.targetId)?.username ?? ""
-          return `Nutzer ${getText(name)} melden`
-        }
-        case "class": {
-          return "Aktuelle Klasse melden"
-        }
-        default: {
-          return "Einen Inhalt melden"
-        }
-      }
-    }
-
-    case "POST /feedback": {
-      return "Feedback geben";
-    }
-
     default: {
-      return "?";
+      return "Einen Inhalt melden";
     }
+    }
+  }
+
+  case "POST /feedback": {
+    return "Feedback geben";
+  }
+
+  default: {
+    return "?";
+  }
   }
 }
 
@@ -1073,9 +1074,14 @@ async function clearRequestQueue(): Promise<void> {
   }
 }
 
+// 429 responses of /api/reports & /api/feedback:
+export const REPORT_EMAIL_LIMIT_TEXT = "Too many reports with this email address today. Send it without email address or try again tomorrow";
+export const DAILY_LIMIT_TEXT = "Too many requests, please try again later.";
+
+export const REPORT_TARGET_GONE_TEXT = "Report target not found in this class";
+
 async function getResponseFailReason(req: SerializedRequest, res: Response): Promise<string> {
-  const rawResBody = res.body;
-  const textResBody = rawResBody instanceof ArrayBuffer ? new TextDecoder().decode(rawResBody) : rawResBody;
+  const textResBody = await res.clone().text();
   const path = (new URL(req.url, globalThis.location.origin)).pathname.replace("/api", "");
   if (res.ok) return "";
   if (res.status === 401)
@@ -1083,7 +1089,8 @@ async function getResponseFailReason(req: SerializedRequest, res: Response): Pro
       + "Entweder deine Rolle wurde aktualisiert oder du musst dich erneut anmelden";
   if (res.status === 500) return "Auf unserem Server ist ein Problem aufgetreten.";
   if (res.status === 404) {
-    let type = "";
+    if (textResBody === REPORT_TARGET_GONE_TEXT) return "Der gemeldete Inhalt oder Nutzer ist in deiner Klasse nicht mehr verfügbar.";
+    let type = "Der Eintrag";
     if (path.startsWith("/homework")) type = "Die Hausaufgabe";
     if (path.startsWith("/events")) type = "Das Ereignis";
     if (path.startsWith("/uploads")) type = "Die Datei";
@@ -1105,9 +1112,12 @@ async function getResponseFailReason(req: SerializedRequest, res: Response): Pro
     }
   }
   if (res.status === 429) {
-    if (path === "/reports") {
+    if (textResBody === REPORT_EMAIL_LIMIT_TEXT) {
       return "Du hast das heutige Limit an Meldungen für die angegebene E-Mail-Adresse erreicht. Du kannst fortfahren, wenn du die Antwort"
-        + " per E-Mail deaktivierst, oder auf morgen wartest"
+        + " per E-Mail deaktivierst, oder auf morgen wartest.";
+    }
+    if (textResBody === DAILY_LIMIT_TEXT && ["/reports", "/feedback"].includes(path)) {
+      return "Das heutige Limit für Meldungen und Feedback ist erreicht. Bitte versuche es morgen erneut.";
     }
   }
   return "Ein unbekannter Fehler ist aufgetreten.";
@@ -1189,7 +1199,7 @@ export async function ajax(method: string, url: string, options?: AjaxOptions): 
 
       if (res.status === 403 && text === "Your account has been banned") {
         if (!isSite("banned")) {
-          location.href = "/banned"
+          location.href = "/banned";
         }
       }
       else if (res.status === 413 && text === "NGINX request size limit exceeded") {
@@ -1261,7 +1271,7 @@ let setRenderOnUserChangeListener = false;
 
 export async function reloadAll(): Promise<void> {
   if (user.classJoined) {
-    await Promise.all(socketDataAccessors.map(d => d.reload({ silent: true })))
+    await Promise.all(socketDataAccessors.map(d => d.reload({ silent: true })));
   }
   await renderAll();
 }
@@ -1593,7 +1603,7 @@ export const uploadRequestsData = createSocketDataAccessor<UploadRequestsData>("
   reload: "/api/uploads/requests"
 });
 
-substitutionsData.on("change", () => classSubstitutionsData.reload())
+substitutionsData.on("change", () => classSubstitutionsData.reload());
 
 async function onUnavailable(): Promise<void> {
   $("#unavailable-hint").show();
