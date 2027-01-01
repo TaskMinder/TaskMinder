@@ -1,5 +1,5 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import statisticsController from "../controllers/statistics.controller.js";
 
 const readStatisticsLimiter = rateLimit({ windowMs: 1000, limit: 30 });

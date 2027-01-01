@@ -1,5 +1,5 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import reportController from "../controllers/report.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import { createReportSchema } from "../schemas/report.schema.js";

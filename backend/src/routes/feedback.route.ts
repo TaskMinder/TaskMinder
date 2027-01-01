@@ -1,5 +1,5 @@
 import express, { Request } from "express";
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import feedbackController from "../controllers/feedback.controller.js";
 import { refuseBanned } from "../middleware/access.middleware.js";
 import { createFeedbackSchema } from "../schemas/feedback.schema.js";

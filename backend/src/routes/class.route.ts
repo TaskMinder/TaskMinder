@@ -1,5 +1,5 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import classController from "../controllers/class.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
 import { protectDemoAccount } from "../middleware/demo.middleware.js";

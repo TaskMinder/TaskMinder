@@ -6,6 +6,7 @@
     <meta name="robots" content="noindex" />
     <title>Moderation · TaskMinder</title>
     <link rel="icon" href="/static/favicon.ico" type="image/x-icon" />
+    <link rel="preload" href="/vendor/fontawesome/fonts/fa-solid-900.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/global/global.css" />
     <link rel="stylesheet" href="/pages/moderation/moderation.css" />
     <script src="/vendor/bootstrap/bootstrap.bundle.min.js" defer></script>
@@ -25,11 +26,11 @@
           </ul>
         </div>
         <div class="d-flex align-items-center" id="session-controls" hidden>
-          <span class="text-body-secondary small me-2" id="login-until"></span>
-          <button class="btn btn-semivisible" id="reload-button" aria-label="Neu laden">
+          <span class="text-body-secondary small me-2 d-none d-sm-inline" id="login-until"></span>
+          <button class="btn btn-semivisible" id="reload-button" aria-label="Neu laden" title="Neu laden">
             <i class="fa-solid fa-rotate" aria-hidden="true"></i>
           </button>
-          <button class="btn btn-semivisible" id="logout-button" aria-label="Abmelden">
+          <button class="btn btn-semivisible" id="logout-button" aria-label="Abmelden" title="Abmelden">
             <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>
           </button>
         </div>
@@ -38,9 +39,14 @@
 
     <div id="app-scroll">
       <div class="container" id="app">
-        <div class="alert alert-danger p-2 d-none align-items-center gap-2" id="page-error">
+        <div class="alert alert-danger p-2 d-flex align-items-center gap-2" id="page-error" hidden>
           <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
-          <span class="d-block" id="page-error-text"></span>
+          <span></span>
+        </div>
+
+        <div class="text-center text-body-secondary py-5" id="loading-view" role="status">
+          <span class="spinner-border" aria-hidden="true"></span>
+          <span class="ms-2">Wird geladen …</span>
         </div>
 
         <!-- Login -->
@@ -51,21 +57,17 @@
                 <h1 class="modal-title fs-5">Moderation</h1>
               </div>
               <div class="modal-body">
-                <div class="alert alert-primary p-2 d-none align-items-center gap-2" id="login-expired">
+                <div class="alert alert-primary p-2 d-flex align-items-center gap-2" id="login-expired" hidden>
                   <i class="fa-solid fa-clock mx-1" aria-hidden="true"></i>
-                  <span class="d-block">Deine Anmeldung ist abgelaufen. Melde dich neu an, um fortzufahren.</span>
+                  <span>Deine Anmeldung ist abgelaufen. Melde dich neu an, um fortzufahren.</span>
                 </div>
-                <div class="alert alert-danger p-2 d-none align-items-center gap-2" id="login-wrong-password">
+                <div class="alert alert-danger p-2 d-flex align-items-center gap-2" id="login-error" hidden>
                   <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
-                  <span class="d-block">Das Passwort ist falsch!</span>
-                </div>
-                <div class="alert alert-danger p-2 d-none align-items-center gap-2" id="login-too-many">
-                  <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
-                  <span class="d-block">Zu viele Versuche. Probier es zu einem späteren Zeitpunkt noch mal.</span>
+                  <span></span>
                 </div>
                 <label for="login-password" class="form-label">Gib das Moderationspasswort ein</label>
-                <div class="password-field">
-                  <input type="password" class="form-control" id="login-password" autocomplete="current-password" maxlength="256" required />
+                <div class="position-relative">
+                  <input type="password" class="form-control pe-2rem" id="login-password" autocomplete="current-password" maxlength="256" required />
                   <button
                     type="button"
                     class="btn btn-link p-0 me-2 position-absolute end-0 top-50 translate-middle-y text-secondary"
@@ -78,7 +80,7 @@
                 </div>
               </div>
               <div class="modal-footer">
-                <button type="submit" class="btn btn-primary fw-bold" id="login-button">Anmelden</button>
+                <button type="submit" class="btn btn-primary fw-bold w-100" id="login-button">Anmelden</button>
               </div>
             </form>
           </div>
@@ -86,29 +88,34 @@
 
         <!-- Overview -->
         <section id="overview-view" hidden>
-          <div class="nav nav-tabs mb-3" role="tablist">
-            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-open" type="button" role="tab">
-              Offen
-              <span class="badge rounded-pill text-bg-primary ms-1" id="open-count"></span>
-            </button>
-            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-banned" type="button" role="tab">
-              Gesperrt
-              <span class="badge rounded-pill text-bg-secondary ms-1" id="banned-count"></span>
-            </button>
-            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-resolved" type="button" role="tab">Entschieden</button>
+          <div class="d-flex flex-wrap-reverse align-items-end justify-content-end gap-2 mb-3">
+            <div class="nav nav-tabs flex-nowrap flex-grow-1" role="tablist">
+              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-open" type="button" role="tab">
+                Offen
+                <span class="badge rounded-pill text-bg-primary ms-1" id="open-count"></span>
+              </button>
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-banned" type="button" role="tab">
+                Gesperrt
+                <span class="badge rounded-pill text-bg-secondary ms-1" id="banned-count"></span>
+              </button>
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-resolved" type="button" role="tab">Entschieden</button>
+            </div>
             <!-- appeals name report number, older decisions are not in list -->
-            <form class="input-group input-group-sm ms-auto mb-1 align-self-center open-report-form" id="open-report-form">
+            <form class="input-group" id="open-report-form">
               <span class="input-group-text">Meldung #</span>
               <input class="form-control" type="number" min="1" inputmode="numeric" aria-label="Nummer der Meldung" id="open-report-id" required />
-              <button class="btn btn-outline-secondary fw-bold" type="submit">Öffnen</button>
+              <button class="btn btn-primary fw-bold" type="submit">Öffnen</button>
             </form>
           </div>
 
           <div class="tab-content">
             <div class="tab-pane fade show active" id="tab-open" role="tabpanel">
-              <p class="text-body-secondary" id="open-empty" hidden>Keine offenen Meldungen.</p>
+              <div class="text-center text-body-secondary py-5" id="open-empty" hidden>
+                <i class="fa-solid fa-circle-check fs-1 mb-3" aria-hidden="true"></i>
+                <div>Keine offenen Meldungen.</div>
+              </div>
               <div class="table-responsive" id="open-table">
-                <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle moderation-table">
                   <thead>
                     <tr>
                       <th scope="col">Nr.</th>
@@ -125,9 +132,12 @@
             </div>
 
             <div class="tab-pane fade" id="tab-banned" role="tabpanel">
-              <p class="text-body-secondary" id="banned-empty" hidden>Keine gesperrten Konten.</p>
+              <div class="text-center text-body-secondary py-5" id="banned-empty" hidden>
+                <i class="fa-solid fa-unlock fs-1 mb-3" aria-hidden="true"></i>
+                <div>Keine gesperrten Konten.</div>
+              </div>
               <div class="table-responsive" id="banned-table">
-                <table class="table align-middle">
+                <table class="table align-middle moderation-table">
                   <thead>
                     <tr>
                       <th scope="col">Account</th>
@@ -143,9 +153,12 @@
             </div>
 
             <div class="tab-pane fade" id="tab-resolved" role="tabpanel">
-              <p class="text-body-secondary" id="resolved-empty" hidden>Noch nichts entschieden.</p>
+              <div class="text-center text-body-secondary py-5" id="resolved-empty" hidden>
+                <i class="fa-solid fa-gavel fs-1 mb-3" aria-hidden="true"></i>
+                <div>Noch keine abgeschlossenen Meldungen.</div>
+              </div>
               <div class="table-responsive" id="resolved-table">
-                <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle moderation-table">
                   <thead>
                     <tr>
                       <th scope="col">Nr.</th>
@@ -159,8 +172,8 @@
                 </table>
               </div>
               <div class="form-text">
-                Die letzten 20 Entscheidungen. Ältere öffnest du über ihre Nummer. Sechs Monate nach der Entscheidung werden
-                Meldungen gelöscht.
+                Hier findest du die letzten 20 Entscheidungen. Ältere Meldungen kannst du über ihre Nummer aufrufen. Abgeschlossene Meldungen werden
+                nach sechs Monaten gelöscht.
               </div>
             </div>
           </div>
@@ -169,91 +182,133 @@
         <!-- One report -->
         <section id="report-view" hidden>
           <div class="d-flex align-items-center gap-2 mb-3">
-            <a class="btn-back" href="/moderation" data-nav aria-label="Zur Übersicht"></a>
+            <a class="btn btn-semivisible" href="/moderation" data-nav aria-label="Zur Übersicht" title="Zur Übersicht">
+              <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+            </a>
             <h1 class="fs-4 fw-bold mb-0" id="report-title"></h1>
             <span class="badge rounded-pill" id="report-category"></span>
           </div>
 
-          <div class="row g-4">
-            <div class="col-lg-6">
-              <h2 class="fs-5 fw-bold">Details</h2>
-              <dl class="row mb-4 report-facts" id="report-facts"></dl>
+          <div class="row g-3">
+            <div class="col-lg-6 d-grid gap-3 align-content-start">
+              <div class="card card-body">
+                <h2 class="fs-5 fw-bold">Details</h2>
+                <p class="report-description border-start border-3 border-primary ps-3" id="report-description"></p>
+                <dl class="report-facts" id="report-facts"></dl>
+              </div>
 
-              <h2 class="fs-5 fw-bold">Inhalt zum Zeitpunkt der Meldung</h2>
-              <pre class="report-snapshot rounded border bg-body-tertiary p-2 mb-0" id="report-snapshot"></pre>
+              <div class="card card-body">
+                <h2 class="fs-5 fw-bold">Inhalt zum Zeitpunkt der Meldung</h2>
+                <dl class="report-facts report-content" id="report-snapshot"></dl>
+              </div>
 
               <!-- decision acts on content as it is now -->
-              <div class="d-flex align-items-center gap-2 mt-4 mb-2">
-                <h2 class="fs-5 fw-bold mb-0">Inhalt jetzt</h2>
-                <span class="badge rounded-pill" id="report-current-status"></span>
-              </div>
-              <pre class="report-snapshot rounded border bg-body-tertiary p-2 mb-0" id="report-current" hidden></pre>
-              <div class="mt-2" id="report-files-group" hidden>
-                <div class="d-flex flex-wrap gap-2" id="report-files"></div>
-                <div class="form-text">
-                  Das sind die aktuellen Dateien, die Entscheidung gilt für sie. Gemeldete Dateien werden nicht gespeichert und können seit der Meldung
-                  ersetzt worden sein. Dateien werden nur heruntergeladen, nicht im Browser geöffnet.
+              <div class="card card-body">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <h2 class="fs-5 fw-bold mb-0">Aktueller Inhalt</h2>
+                  <span class="badge rounded-pill" id="report-current-status"></span>
+                </div>
+                <dl class="report-facts report-content mt-2" id="report-current" hidden></dl>
+                <div class="mt-3" id="report-files-group" hidden>
+                  <div class="d-flex flex-wrap gap-2" id="report-files"></div>
+                  <div class="form-text">
+                    Deine Entscheidung bezieht sich auf die aktuellen Dateien. Die ursprünglich gemeldeten Dateien werden nicht separat gespeichert
+                    und könnten inzwischen ersetzt worden sein. Du kannst die Dateien nur herunterladen, nicht direkt im Browser öffnen.
+                  </div>
                 </div>
               </div>
             </div>
 
             <div class="col-lg-6">
-              <h2 class="fs-5 fw-bold">Entscheidung</h2>
+              <div class="card card-body">
+                <h2 class="fs-5 fw-bold">Entscheidung</h2>
 
-              <div id="report-decided" hidden>
-                <dl class="row mb-2 report-facts" id="report-decision-facts"></dl>
-                <div class="form-text">Widerspricht jemand, prüf die Entscheidung erneut. Eine Sperre hebst du unter „Gesperrt“ auf.</div>
+                <div id="report-decided" hidden>
+                  <dl class="report-facts mb-2" id="report-decision-facts"></dl>
+                  <div class="form-text">
+                    Wenn jemand der Entscheidung widerspricht, prüfe sie erneut. Eine Sperre kannst du unter „Gesperrt“ aufheben.
+                  </div>
+                </div>
+
+                <form id="decision-form" novalidate hidden>
+                  <div class="alert alert-primary p-2 d-flex align-items-center gap-2" id="decision-scope" hidden>
+                    <i class="fa-solid fa-circle-info mx-1" aria-hidden="true"></i>
+                    <span></span>
+                  </div>
+
+                  <div class="mb-3">
+                    <div class="form-label" id="decision-actions-label">Maßnahme</div>
+                    <div class="vstack gap-2" id="decision-actions" role="radiogroup" aria-labelledby="decision-actions-label"></div>
+                  </div>
+
+                  <div class="mb-3" id="decision-basis-group">
+                    <label class="form-label" for="decision-basis">Grund</label>
+                    <select class="form-select" id="decision-basis">
+                      <option value="" selected disabled>Wähle einen Grund</option>
+                      <option value="terms">Verstoß gegen Nr. 3 der Nutzungsbedingungen</option>
+                      <option value="illegal">Rechtswidriger Inhalt</option>
+                    </select>
+                    <div class="form-text">Nenne bei rechtswidrigen Inhalten in der Begründung die Rechtsgrundlage, zum Beispiel § 185 StGB.</div>
+                  </div>
+
+                  <div class="mb-3">
+                    <label class="form-label" for="decision-reason">Begründung</label>
+                    <textarea class="form-control" id="decision-reason" rows="4" maxlength="1000" aria-describedby="decision-reason-hint"></textarea>
+                    <div class="form-text d-flex justify-content-between gap-3">
+                      <span id="decision-reason-hint"></span>
+                      <span class="text-nowrap" id="decision-reason-count"></span>
+                    </div>
+                  </div>
+
+                  <div class="mb-3" id="decision-ban-group">
+                    <label class="form-label" for="decision-ban-target">Welcher Account soll gesperrt werden?</label>
+                    <select class="form-select" id="decision-ban-target"></select>
+                  </div>
+
+                  <div class="form-check mb-3" id="decision-rotate-group">
+                    <input class="form-check-input" type="checkbox" id="decision-rotate" />
+                    <label class="form-check-label" for="decision-rotate">Auch den Klassencode ändern und alle anonymen Mitglieder abmelden</label>
+                    <div class="form-text" id="decision-rotate-hint"></div>
+                  </div>
+
+                  <div class="alert alert-danger p-2 d-flex align-items-center gap-2" id="decision-error" hidden>
+                    <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
+                    <span></span>
+                  </div>
+
+                  <button type="submit" class="btn fw-bold w-100" id="decision-submit"></button>
+                </form>
               </div>
-
-              <form id="decision-form" novalidate hidden>
-                <div class="alert alert-primary p-2 d-flex align-items-center gap-2" id="decision-scope">
-                  <i class="fa-solid fa-circle-info mx-1" aria-hidden="true"></i>
-                  <span class="d-block" id="decision-scope-text"></span>
-                </div>
-
-                <div class="mb-3">
-                  <div class="form-label">Maßnahme</div>
-                  <div class="d-flex flex-wrap gap-2" id="decision-actions"></div>
-                  <div class="form-text" id="decision-action-hint"></div>
-                </div>
-
-                <div class="mb-3" id="decision-basis-group">
-                  <label class="form-label" for="decision-basis">Grund</label>
-                  <select class="form-select" id="decision-basis">
-                    <option value="" selected disabled>Wähle einen Grund</option>
-                    <option value="terms">Verstoß gegen Nr. 3 der Nutzungsbedingungen</option>
-                    <option value="illegal">Rechtswidriger Inhalt</option>
-                  </select>
-                  <div class="form-text">Bei rechtswidrigen Inhalten nennst du in der Begründung das Gesetz, zum Beispiel § 185 StGB.</div>
-                </div>
-
-                <div class="mb-3">
-                  <label class="form-label" for="decision-reason">Begründung</label>
-                  <textarea class="form-control" id="decision-reason" rows="4" maxlength="1000"></textarea>
-                  <div class="form-text" id="decision-reason-hint"></div>
-                </div>
-
-                <div class="mb-3" id="decision-ban-group">
-                  <label class="form-label" for="decision-ban-target">Gesperrt wird</label>
-                  <select class="form-select" id="decision-ban-target"></select>
-                </div>
-
-                <div class="form-check mb-3" id="decision-rotate-group">
-                  <input class="form-check-input" type="checkbox" id="decision-rotate" />
-                  <label class="form-check-label" for="decision-rotate">Auch den Klassencode ändern und alle anonymen Mitglieder abmelden</label>
-                  <div class="form-text" id="decision-rotate-hint"></div>
-                </div>
-
-                <div class="alert alert-danger p-2 d-none align-items-center gap-2" id="decision-error">
-                  <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
-                  <span class="d-block" id="decision-error-text"></span>
-                </div>
-
-                <button type="submit" class="btn fw-bold" id="decision-submit"></button>
-              </form>
             </div>
           </div>
         </section>
+      </div>
+    </div>
+
+    <div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-title">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="confirm-title"></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+          </div>
+          <div class="modal-body">
+            <ul class="mb-0 ps-3" id="confirm-effects"></ul>
+          </div>
+          <div class="modal-footer flex-nowrap">
+            <button type="button" class="btn btn-secondary fw-bold w-100" data-bs-dismiss="modal">Abbrechen</button>
+            <button type="button" class="btn fw-bold w-100" id="confirm-button"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-container position-fixed top-0 end-0 p-3">
+      <div class="toast" id="success-toast" role="status" aria-live="polite" aria-atomic="true">
+        <div class="toast-header bg-success text-body-bg">
+          <b class="me-auto" id="success-toast-text"></b>
+          <button type="button" class="btn-close btn-close-invert" data-bs-dismiss="toast" aria-label="Schließen"></button>
+        </div>
       </div>
     </div>
   </body>
