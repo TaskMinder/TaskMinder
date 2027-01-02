@@ -1,6 +1,6 @@
 <h1 align="center">TaskMinder</h1>
 <p align="center">
-  &copy; 2024-2026 Mingqi Li and Fabian Leonardi
+  &copy; 2024-2027 Mingqi Li and Fabian Leonardi
 </p>
 
 ![TaskMinder Banner](./.github/assets/taskminder_banner.png)
@@ -55,7 +55,7 @@ You're all set - **Have fun!**
 
 ## License
 TaskMinder is licensed under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). <br>
-Copyright © 2024–2026 Mingqi Li and Fabian Leonardi. See [LICENSE](./LICENSE) for details.
+Copyright © 2024–2027 Mingqi Li and Fabian Leonardi. See [LICENSE](./LICENSE) for details.
 
 ## Links
 - Contact us! [info@taskminder.de](mailto:info@taskminder.de)

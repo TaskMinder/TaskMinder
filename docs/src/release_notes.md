@@ -33,6 +33,7 @@ All changes are grouped by type and the latest version appears first.
 * fix(api): 400 for ids, dates and other numbers that are not integers
 
 ### Changed
+* chore(copyright): change copyright year to 2027
 * chore(security): replace CSRF token with `Sec-Fetch-Site`/`Origin` check
 * chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
 * refactor(homework/events): return `isPersonal` instead of `accountId`; the owner of a personal item is its `authorAccountId`
