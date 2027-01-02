@@ -19,12 +19,26 @@ import {
   isIOS,
   RelativeDirection,
   autocomplete,
-  showButtonLoading
+  showButtonLoading,
+  classMemberData
 } from "../../global/global.js";
 import { SingleUploadData } from "../../global/types";
 import { richTextToHtml, richTextToPlainText } from "../../snippets/richTextarea/richTextarea.js";
 import { FileInput, SearchBox } from "../../snippets/richInput/richInput.js";
 import { FileViewer } from "../../snippets/fileViewer/fileViewer.js";
+
+// maps errorReason of failed uploads (set by backend upload worker) to readable message
+function uploadFailedReasonText(errorReason: string | null): string {
+  return {
+    "MIME-Type is not supported": "Einer der Dateitypen wird nicht unterstützt!",
+    "File upload rejected: A potential threat was detected in the uploaded file":
+      "Eine der Dateien wurde als potenziell schädlich erkannt.",
+    "Invalid text file encoding": "Eine der Textdateien ist nicht UTF-8-kodiert.",
+    "File already deleted or moved": "Der Upload wurde während der Verarbeitung gelöscht.",
+    "processing_timeout": "Die Verarbeitung hat zu lange gedauert. Bitte versuche es erneut.",
+    "queue_failed": "Der Upload konnte nicht verarbeitet werden. Bitte versuche es erneut."
+  }[errorReason ?? ""] ?? "Ein unbekannter Fehler ist aufgetreten. Bitte versuche es erneut.";
+}
 
 async function renderUploadList(): Promise<void> {
   async function getFilteredData(): Promise<SingleUploadData[]> {
@@ -49,7 +63,7 @@ async function renderUploadList(): Promise<void> {
     }
     // Filter by search
     const sb = ($("#search-uploads")[0] as SearchBox);
-    data = data.filter(u => sb.searchMatches(u.accountName ?? "", u.uploadName, richTextToPlainText(u.uploadDescription ?? "")));
+    data = data.filter(u => sb.searchMatches(u.uploadName, richTextToPlainText(u.uploadDescription ?? "")));
     // Filter by type
     data = data.filter(u => $(`#filter-type-${u.uploadType}`).prop("checked"));
 
@@ -62,6 +76,7 @@ async function renderUploadList(): Promise<void> {
   const newTableContent = $("<div></div>");
 
   const currentUploadData = await uploadData();
+  const currentClassMemberData = await classMemberData();
   const data = await getFilteredData();
 
   const usedStorage = Number.parseInt(currentUploadData.usedStorage);
@@ -83,7 +98,6 @@ async function renderUploadList(): Promise<void> {
     const uploadId = upload.uploadId;
     const uploadType = upload.uploadType;
     const name = upload.uploadName;
-    const author = upload.accountName ? escapeHTML(upload.accountName) : "<i>Unbekannt</i>";
     const numberFiles = upload.filesCount;
     const fileIconLarge = {
       INFO_SHEET: `<span class="fa-stack fs-1 upload-icon-stack" aria-hidden="true">
@@ -115,6 +129,9 @@ async function renderUploadList(): Promise<void> {
       TEXT: "<i class=\"fs-3 far fa-file-lines\" aria-hidden='true'></i>"
     }[uploadType] ?? "";
 
+    const author = currentClassMemberData.find(m => m.accountId === upload.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === upload.lastEditorAccountId);
+
     const buttons = `
       <button class="btn btn-sm btn-semivisible upload-edit"
         data-id="${uploadId}" aria-label="Bearbeiten">
@@ -137,9 +154,20 @@ async function renderUploadList(): Promise<void> {
             <i class="fas fa-copy opacity-75" aria-hidden="true"></i> Link kopieren
           </button>
           <hr class="dropdown-divider">
+          ${(upload.authorAccountId === user.accountId && upload.lastEditorAccountId === user.accountId) ? "" :
+    `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=upload&targetId=${uploadId}">
+              <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
+            </a>`
+}
           <button class="dropdown-item dropdown-item-danger upload-delete" data-id="${uploadId}">
             <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
           </button>
+          <hr class="dropdown-divider">
+          <div class="form-text mx-3 text-nowrap">
+            Erstellt: ${author ? escapeHTML(author.username) : "<i>Unbekannt</i>"}
+            <br>
+            Bearbeitet: ${lastEditor ? escapeHTML(lastEditor.username) : "<i>Unbekannt</i>"}
+          </div>
         </ul>
       </div>`;
 
@@ -172,7 +200,6 @@ async function renderUploadList(): Promise<void> {
           <i class="fas fa-thumbtack ${upload.isPinned ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
           <span class="fw-bold word-wrap-break">${escapeHTML(name)}</span>
           <br>
-          <span class="badge badge-tertiary rounded-pill border"><i class="fas fa-at me-1" aria-hidden="true"></i>${author}</span>
           <span class="badge badge-tertiary rounded-pill border"><i class="far fa-file me-1" aria-hidden="true"></i>${numberFiles}</span>
           <span class="badge badge-tertiary rounded-pill border">
             <i class="far fa-calendar me-1" aria-hidden="true"></i>${getDisplayDate(upload.createdAt, {relativeDirection: RelativeDirection.PAST})}
@@ -185,9 +212,7 @@ async function renderUploadList(): Promise<void> {
       </div>
       `);
     galleryTemplate.find(".upload-failed").toggle(upload.status === "failed");
-    galleryTemplate.find(".upload-failed-reason").text({
-      "MIME-Type is not supported": "Einer der Dateitypen wird nicht unterstützt!"
-    }[upload.errorReason ?? ""] ?? "Ein unbekannter Fehler ist aufgetreten.");
+    galleryTemplate.find(".upload-failed-reason").text(uploadFailedReasonText(upload.errorReason));
     galleryTemplate.find(".upload-processing").toggle(["processing", "queued"].includes(upload.status));
     galleryTemplate.find(".view-upload").prop("disabled", upload.status !== "completed");
 
@@ -200,7 +225,6 @@ async function renderUploadList(): Promise<void> {
           <i class="fas fa-thumbtack ${upload.isPinned ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
           <span class="fw-bold cursor-pointer view-upload" data-id="${uploadId}">${escapeHTML(name)}</span>
           <br>
-          <span class="badge badge-tertiary rounded-pill border"><i class="fas fa-at me-1" aria-hidden="true"></i>${author}</span>
           ${upload.uploadDescription === "" || upload.uploadDescription === null ? ""
     : '<span class="badge badge-tertiary rounded-pill border"><i class="far fa-message me-1" aria-hidden="true"></i>Beschreibung</span>'
 }
@@ -230,9 +254,7 @@ async function renderUploadList(): Promise<void> {
       </tr>
     `);
     tableTemplate.find(".upload-failed").toggle(upload.status === "failed");
-    tableTemplate.find(".upload-failed-reason").text({
-      "MIME-Type is not supported": "Einer der Dateitypen wird nicht unterstützt!"
-    }[upload.errorReason ?? ""] ?? "Ein unbekannter Fehler ist aufgetreten.");
+    tableTemplate.find(".upload-failed-reason").text(uploadFailedReasonText(upload.errorReason));
     tableTemplate.find(".upload-processing").toggle(["processing", "queued"].includes(upload.status));
     tableTemplate.find(".view-upload").prop("disabled", upload.status !== "completed");
 
@@ -244,7 +266,7 @@ async function renderUploadList(): Promise<void> {
   newTableContent.children().last().find("td").addClass("border-bottom-0");
 
   // If no uploads match, add an explanation text
-  $("#edit-toggle, #edit-toggle-label").prop("disabled", data.length === 0 || user.permissionLevel === 0);
+  $("#edit-toggle, #edit-toggle-label").prop("disabled", data.length === 0 || !canEditUploads());
   $("#no-uploads-found").toggle(data.length === 0);
   $("#upload-gallery").empty().append(newGalleryContent.children()).toggleClass("d-none", data.length === 0);
   $("#upload-table-body").empty().append(newTableContent.children());
@@ -288,6 +310,7 @@ async function renderUploadRequests(): Promise<void> {
       ul.append(template);
     }
     newContent.append(ul);
+    newContent.find(".upload-request-delete, .upload-request-add").toggle(canEditUploads());
     $("#upload-requests-body").empty().append(newContent.children());
   }
 }
@@ -435,7 +458,9 @@ async function manageUpload(mode: "add" | "edit", upload: Partial<SingleUploadDa
     data.append("uploadType", type);
     data.append("teamId", teamId);
     for (const f of files) {
-      data.append("files", f);
+      // iOS/iPadOS WebKit can send disk-backed Files from picker truncated ("Unexpected end of form" on server)
+      // fix: copy bytes into memory first
+      data.append("files", new File([await f.arrayBuffer()], f.name, { type: f.type }));
     }
 
     const ajaxPromise = mode === "add"
@@ -645,9 +670,14 @@ function updateFilters(ingoreUploadTypes?: boolean): void {
   }
 }
 
+function canEditUploads(): boolean {
+  return user.permissionLevel >= 1 && !user.isDemoVisitor;
+}
+
 function toggleShownButtons(): void {
-  $("#show-add-upload-button").toggle(user.permissionLevel >= 1);
-  $(".upload-edit, .upload-pin, .upload-delete, .dropdown-divider:has(~ .upload-delete)").toggle(user.permissionLevel >= 1);
+  $("#show-add-upload-button, #show-add-upload-request-button").toggle(canEditUploads());
+  $(".upload-edit, .upload-pin, .upload-clone, .upload-delete, .upload-failed-delete")
+    .toggle(canEditUploads());
 }
 
 function toggleView(): void {
@@ -664,240 +694,238 @@ function toggleView(): void {
   localStorage.setItem("uploadView", view);
 }
 
-export async function init(): Promise<void> {
-  return new Promise(res => {
-    const urlParams = new URLSearchParams(globalThis.location.search);
+export function init(): Promise<void> {
+  const urlParams = new URLSearchParams(globalThis.location.search);
 
-    if (urlParams.get("view-upload")) {
-      viewUpload(Number.parseInt(urlParams.get("view-upload") ?? ""));
-    }
+  if (urlParams.get("view-upload")) {
+    viewUpload(Number.parseInt(urlParams.get("view-upload") ?? ""));
+  }
 
-    if (!isIOS) {
-      $("#view-upload-first-page-note").remove();
-    }
+  if (!isIOS) {
+    $("#view-upload-first-page-note").remove();
+  }
 
-    function appendFilterContent(): void {
-      $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
-    }
+  function appendFilterContent(): void {
+    $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
+  }
 
-    $("#filter-toggle").on("click", function () {
-      appendFilterContent();
-      if (window.innerWidth >= 768) $("#filter-modal").modal("show");
-      else $("#filter-offcanvas").offcanvas("show");
-    });
+  $("#filter-toggle").on("click", function () {
     appendFilterContent();
-
-    $("#search-toggle").on("change", function () {
-      const checked = $(this).is(":checked");
-      $("#search-uploads").toggle(checked);
-      if (checked) $("#search-uploads input").trigger("focus");
-      else $("#search-uploads").val("").trigger("input");
-    }).prop("checked", false).trigger("change");
-
-    view = localStorage.getItem("uploadView") as View ?? View.Gallery;
-    toggleView();
-    $("#view-toggle").on("click", () => {
-      view = view === View.Gallery ? View.Table : View.Gallery;
-      toggleView();
-    });
-
-    updateFilters(true);
-    $(".filter-reset").on("click", () => {
-      localStorage.setItem("uploadFilter", "{}");
-      updateFilters();
-      renderUploadList();
-    });
-
-    $("#search-uploads").on("input", renderUploadList);
-
-    $("#manage-upload-visibility-team-select").on("input autocomplete", function () {
-      $("#manage-upload-visibility-team").prop("checked", true);
-      checkTeamInputForSuspicious.call(this);
-    });
-
-    // On changing any information in the manage upload modal, disable the manage button if any information is empty
-    $(".manage-upload-input").on("input", toggleManageUploadDisabled);
-
-    $("#app").on("click", "#show-add-upload-button", () => {
-      manageUpload("add", {});
-    });
-        
-    // Request editing the upload on clicking its edit icon
-    $("#app").on("click", ".upload-edit", async function () {
-      manageUpload("edit", (await uploadData()).uploads.find(u => u.uploadId === $(this).data("id")) ?? {});
-    });
-
-    // View the upload on clicking it
-    $("#app").on("click", ".view-upload", function () {
-      viewUpload($(this).data("id"));
-    });
-
-    // Pin the upload on clicking its pin icon
-    $("#app").on("click", ".upload-pin", function () {
-      pinUpload($(this).data("id"));
-    });
-        
-    // Clone the homework on clicking its clone icon
-    $("#app").on("click", ".upload-clone", async function () {
-      manageUpload("add", (await uploadData()).uploads.find(u => u.uploadId === $(this).data("id")) ?? {});
-    });
-
-    // Copy the upload link on clicking its copy link icon
-    $("#app").on("click", ".upload-copy-link", function () {
-      copyLinkUpload($(this).data("id"));
-    });
-
-    // Request deleting the upload on clicking its delete icon
-    $("#app").on("click", ".upload-delete", function () {
-      deleteUpload($(this).data("id"));
-    });
-    $("#app").on("click", ".upload-failed-delete", function () {
-      deleteUpload($(this).data("id"), true);
-    });
-
-    $("#show-add-upload-request-button").on("click", () => {
-      $("#add-upload-request-name").val("");
-      $("#add-upload-request-visibility-all").prop("checked", true);
-      $("#add-upload-request-visibility-team-select").val("-1").removeClass("is-suspicious");
-      $("#add-upload-request-button").prop("disabled", true);
-      $("#add-upload-request-modal").modal("show");
-    });
-
-    $("#add-upload-request-name").on("input", function () {
-      $("#add-upload-request-button").prop("disabled", $(this).val()?.toString().trim() === "");
-    });
-
-    $("#add-upload-request-visibility-team-select").on("input autocomplete", function () {
-      $("#add-upload-request-visibility-team").prop("checked", true);
-      checkTeamInputForSuspicious.call(this);
-    });
-
-    $("#add-upload-request-button").on("click", async () => {
-      const uploadRequestName = $("#add-upload-request-name").val()?.toString().trim();
-      const teamId = $("#add-upload-request-visibility-team").prop("checked") ? $("#add-upload-request-visibility-team-select").val() : -1;
-      const ajaxPromise = ajax("POST", "/api/uploads/requests", {
-        body: {
-          uploadRequestName,
-          teamId
-        },
-        queueable: true
-      });
-
-      showButtonLoading($("#add-upload-request-button"), ajaxPromise);
-
-      await ajaxPromise;
-
-      $("#add-upload-request-modal").modal("hide");
-    });
-
-    $("#app").on("click", ".upload-request-delete", async function () {
-      await ajax("DELETE", `/api/uploads/requests/${$(this).data("id")}`, {
-        queueable: true
-      });
-    });
-
-    $("#app").on("click", ".upload-request-add", async function () {
-      const uploadRequest = (await uploadRequestsData()).find(u => u.uploadRequestId === $(this).data("id"));
-      if (!uploadRequest) return;
-      await manageUpload("add", { uploadName: uploadRequest.uploadRequestName, teamId: uploadRequest.teamId }, true);
-    });
-
-    // On clicking the all types option, check all and update the upload list
-    $("#filter-type-all").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
-      $(".filter-type-option").prop("checked", true);
-      $(".filter-type-option").each(function () {
-        filterData.type[$(this).data("id")] = true;
-      });
-      localStorage.setItem("uploadFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderUploadList();
-    });
-
-    // On clicking the none types option, uncheck all and update the upload list
-    $("#filter-type-none").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
-      filterData.type ??= {};
-      $(".filter-type-option").prop("checked", false);
-      $(".filter-type-option").each(function () {
-        filterData.type[$(this).data("id")] = false;
-      });
-      localStorage.setItem("uploadFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderUploadList();
-    });
-
-    // If any type filter gets changed, update the shown uploads
-    $("#app").on("change", ".filter-type-option", function () {
-      renderUploadList();
-      const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
-      filterData.type ??= {};
-      filterData.type[$(this).data("id")] = $(this).prop("checked");
-      localStorage.setItem("uploadFilter", JSON.stringify(filterData));
-      updateFilters();
-    });
-
-    // On changing any filter date option, update the upload list
-    $("#filter-date-from").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      normalDate.setMonth(normalDate.getMonth() - 1);
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
-      filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("uploadFilter", JSON.stringify(filterData));
-
-      updateFilters();
-      renderUploadList();
-    });
-
-    // On changing any filter date option, update the upload list
-    $("#filter-date-until").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
-      filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("uploadFilter", JSON.stringify(filterData));
-      
-      updateFilters();
-      renderUploadList();
-    });
-    
-    const $filterOffcanvas = $("#filter-offcanvas");
-    const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
-
-    let startY = 0;
-    let dragging = false;
-
-    $filterOffcanvasHeader.on("pointerdown", ev => {
-      if (ev.pointerType !== "touch") return;
-      startY = ev.clientY ?? 0;
-      dragging = true;
-      $filterOffcanvas.css("transition", "none");
-    });
-    $filterOffcanvasHeader.on("pointermove", ev => {
-      if (!dragging) return;
-      const diff = (ev.clientY ?? 0) - startY;
-      if (diff > 0) {
-        $filterOffcanvas.css("transform", `translateY(${diff}px)`);
-      }
-    });
-    $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
-      if (!dragging) return;
-      dragging = false;
-      const diff = (ev.clientY ?? 0) - startY;
-
-      $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
-      if (diff > 100) {
-        $filterOffcanvas.offcanvas("hide");
-      }
-    });
-
-    res();
+    if (window.innerWidth >= 768) $("#filter-modal").modal("show");
+    else $("#filter-offcanvas").offcanvas("show");
   });
+  appendFilterContent();
+
+  $("#search-toggle").on("change", function () {
+    const checked = $(this).is(":checked");
+    $("#search-uploads").toggle(checked);
+    if (checked) $("#search-uploads input").trigger("focus");
+    else $("#search-uploads").val("").trigger("input");
+  }).prop("checked", false).trigger("change");
+
+  view = localStorage.getItem("uploadView") as View ?? View.Gallery;
+  toggleView();
+  $("#view-toggle").on("click", () => {
+    view = view === View.Gallery ? View.Table : View.Gallery;
+    toggleView();
+  });
+
+  updateFilters(true);
+  $(".filter-reset").on("click", () => {
+    localStorage.setItem("uploadFilter", "{}");
+    updateFilters();
+    renderUploadList();
+  });
+
+  $("#search-uploads").on("input", renderUploadList);
+
+  $("#manage-upload-visibility-team-select").on("input autocomplete", function () {
+    $("#manage-upload-visibility-team").prop("checked", true);
+    checkTeamInputForSuspicious.call(this);
+  });
+
+  // On changing any information in the manage upload modal, disable the manage button if any information is empty
+  $(".manage-upload-input").on("input", toggleManageUploadDisabled);
+
+  $("#app").on("click", "#show-add-upload-button", () => {
+    manageUpload("add", {});
+  });
+      
+  // Request editing the upload on clicking its edit icon
+  $("#app").on("click", ".upload-edit", async function () {
+    manageUpload("edit", (await uploadData()).uploads.find(u => u.uploadId === $(this).data("id")) ?? {});
+  });
+
+  // View the upload on clicking it
+  $("#app").on("click", ".view-upload", function () {
+    viewUpload($(this).data("id"));
+  });
+
+  // Pin the upload on clicking its pin icon
+  $("#app").on("click", ".upload-pin", function () {
+    pinUpload($(this).data("id"));
+  });
+      
+  // Clone the homework on clicking its clone icon
+  $("#app").on("click", ".upload-clone", async function () {
+    manageUpload("add", (await uploadData()).uploads.find(u => u.uploadId === $(this).data("id")) ?? {});
+  });
+
+  // Copy the upload link on clicking its copy link icon
+  $("#app").on("click", ".upload-copy-link", function () {
+    copyLinkUpload($(this).data("id"));
+  });
+
+  // Request deleting the upload on clicking its delete icon
+  $("#app").on("click", ".upload-delete", function () {
+    deleteUpload($(this).data("id"));
+  });
+  $("#app").on("click", ".upload-failed-delete", function () {
+    deleteUpload($(this).data("id"), true);
+  });
+
+  $("#show-add-upload-request-button").on("click", () => {
+    $("#add-upload-request-name").val("");
+    $("#add-upload-request-visibility-all").prop("checked", true);
+    $("#add-upload-request-visibility-team-select").val("-1").removeClass("is-suspicious");
+    $("#add-upload-request-button").prop("disabled", true);
+    $("#add-upload-request-modal").modal("show");
+  });
+
+  $("#add-upload-request-name").on("input", function () {
+    $("#add-upload-request-button").prop("disabled", $(this).val()?.toString().trim() === "");
+  });
+
+  $("#add-upload-request-visibility-team-select").on("input autocomplete", function () {
+    $("#add-upload-request-visibility-team").prop("checked", true);
+    checkTeamInputForSuspicious.call(this);
+  });
+
+  $("#add-upload-request-button").on("click", async () => {
+    const uploadRequestName = $("#add-upload-request-name").val()?.toString().trim();
+    const teamId = $("#add-upload-request-visibility-team").prop("checked") ? $("#add-upload-request-visibility-team-select").val() : -1;
+    const ajaxPromise = ajax("POST", "/api/uploads/requests", {
+      body: {
+        uploadRequestName,
+        teamId
+      },
+      queueable: true
+    });
+
+    showButtonLoading($("#add-upload-request-button"), ajaxPromise);
+
+    await ajaxPromise;
+
+    $("#add-upload-request-modal").modal("hide");
+  });
+
+  $("#app").on("click", ".upload-request-delete", async function () {
+    await ajax("DELETE", `/api/uploads/requests/${$(this).data("id")}`, {
+      queueable: true
+    });
+  });
+
+  $("#app").on("click", ".upload-request-add", async function () {
+    const uploadRequest = (await uploadRequestsData()).find(u => u.uploadRequestId === $(this).data("id"));
+    if (!uploadRequest) return;
+    await manageUpload("add", { uploadName: uploadRequest.uploadRequestName, teamId: uploadRequest.teamId }, true);
+  });
+
+  // On clicking the all types option, check all and update the upload list
+  $("#filter-type-all").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
+    $(".filter-type-option").prop("checked", true);
+    $(".filter-type-option").each(function () {
+      filterData.type[$(this).data("id")] = true;
+    });
+    localStorage.setItem("uploadFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderUploadList();
+  });
+
+  // On clicking the none types option, uncheck all and update the upload list
+  $("#filter-type-none").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
+    filterData.type ??= {};
+    $(".filter-type-option").prop("checked", false);
+    $(".filter-type-option").each(function () {
+      filterData.type[$(this).data("id")] = false;
+    });
+    localStorage.setItem("uploadFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderUploadList();
+  });
+
+  // If any type filter gets changed, update the shown uploads
+  $("#app").on("change", ".filter-type-option", function () {
+    renderUploadList();
+    const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
+    filterData.type ??= {};
+    filterData.type[$(this).data("id")] = $(this).prop("checked");
+    localStorage.setItem("uploadFilter", JSON.stringify(filterData));
+    updateFilters();
+  });
+
+  // On changing any filter date option, update the upload list
+  $("#filter-date-from").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    normalDate.setMonth(normalDate.getMonth() - 1);
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
+    filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("uploadFilter", JSON.stringify(filterData));
+
+    updateFilters();
+    renderUploadList();
+  });
+
+  // On changing any filter date option, update the upload list
+  $("#filter-date-until").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("uploadFilter") ?? "{}") ?? {};
+    filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("uploadFilter", JSON.stringify(filterData));
+    
+    updateFilters();
+    renderUploadList();
+  });
+  
+  const $filterOffcanvas = $("#filter-offcanvas");
+  const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
+
+  let startY = 0;
+  let dragging = false;
+
+  $filterOffcanvasHeader.on("pointerdown", ev => {
+    if (ev.pointerType !== "touch") return;
+    startY = ev.clientY ?? 0;
+    dragging = true;
+    $filterOffcanvas.css("transition", "none");
+  });
+  $filterOffcanvasHeader.on("pointermove", ev => {
+    if (!dragging) return;
+    const diff = (ev.clientY ?? 0) - startY;
+    if (diff > 0) {
+      $filterOffcanvas.css("transform", `translateY(${diff}px)`);
+    }
+  });
+  $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
+    if (!dragging) return;
+    dragging = false;
+    const diff = (ev.clientY ?? 0) - startY;
+
+    $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
+    if (diff > 100) {
+      $filterOffcanvas.offcanvas("hide");
+    }
+  });
+
+  return Promise.resolve();
 }
 
 enum View {
@@ -908,6 +936,7 @@ let view: View;
 
 $(globalThis).on("resize", toggleView);
 
+(await classMemberData.init()).on("update", onlyThisSite(renderUploadList));
 (await uploadData.init()).on("update", onlyThisSite(renderUploadList));
 (await uploadRequestsData.init()).on("update", onlyThisSite(renderUploadRequests));
 (await teamsData.init()).on("update", onlyThisSite(() => {

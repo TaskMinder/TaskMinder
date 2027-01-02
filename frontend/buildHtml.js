@@ -25,6 +25,8 @@ async function buildDirectory(src, dest) {
       const titleMap = {
         404: "Nicht gefunden",
         about: "Über",
+        banned: "Account gesperrt",
+        contact: "Kontakt",
         events: "Ereignisse",
         feedback: "Feedback",
         homework: "Hausaufgaben",
@@ -160,7 +162,7 @@ async function buildDirectory(src, dest) {
       const relativePath = relative(sourceDir, srcFile);
       const pathSegments = relativePath.split(sep);
 
-      if (pathSegments[0] === "pages" && fileName !== "landing") {
+      if (pathSegments[0] === "pages" && !["landing", "moderation"].includes(fileName)) {
         await buildHtmlFile();
       }
       else {

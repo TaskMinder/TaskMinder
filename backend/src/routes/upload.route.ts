@@ -1,9 +1,11 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import uploadController from "../controllers/upload.controller.js";
 import checkAccess from "../middleware/access.middleware.js";
+import { protectDemoUploads } from "../middleware/demo.middleware.js";
 import uploadMiddleware from "../middleware/upload.middleware.js";
 import { validate } from "../middleware/validation.middleware.js";
+import { filterWords } from "../middleware/word.filter.middleware.js";
 import { 
   deleteUploadSchema, 
   getUploadFileSchema, 
@@ -19,6 +21,8 @@ import {
 const readUploadLimiter = rateLimit({ windowMs: 1000, limit: 30 });
 const writeUploadLimiter = rateLimit({ windowMs: 1000, limit: 10 });
 
+const filterUploadWords = filterWords("uploadName", "uploadDescription");
+
 const router = express.Router();
 
 // get metadata
@@ -31,6 +35,7 @@ router.post(
   "/", 
   writeUploadLimiter, 
   checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
   uploadMiddleware.checkClassFileCountLimit,
   // installs listeners for errors and fails
   uploadMiddleware.attachUploadCleanupOnFail,
@@ -39,6 +44,7 @@ router.post(
   uploadMiddleware.normalizeFiles,
   uploadMiddleware.preflightStorageQuotaCheck,
   validate(uploadFileSchema),
+  filterUploadWords,
   uploadController.queueFileUpload
 );
 // get single file (preview or download)
@@ -48,32 +54,51 @@ router.patch(
   "/:id",
   writeUploadLimiter,
   checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
   uploadMiddleware.checkClassFileCountLimit,
   uploadMiddleware.attachUploadCleanupOnFail,
   uploadMiddleware.handleFileUpload,
   validate(editUploadSchema),
+  filterUploadWords,
   uploadMiddleware.normalizeFilesOptional,
   uploadMiddleware.preflightEditStorageQuotaCheck,
   uploadController.editUpload
 );
 // delete file upload
-router.delete("/:id", writeUploadLimiter, checkAccess(["CLASS", "EDITOR"]), validate(deleteUploadSchema), uploadController.deleteUpload);
+router.delete(
+  "/:id",
+  writeUploadLimiter,
+  checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
+  validate(deleteUploadSchema),
+  uploadController.deleteUpload
+);
 // pin file upload
-router.patch("/:id/pin", writeUploadLimiter, checkAccess(["CLASS", "EDITOR"]), validate(pinUploadSchema), uploadController.pinUpload);
+router.patch(
+  "/:id/pin",
+  writeUploadLimiter,
+  checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
+  validate(pinUploadSchema),
+  uploadController.pinUpload
+);
 
 // add upload request
 router.post(
   "/requests", 
   writeUploadLimiter, 
-  checkAccess(["CLASS", "EDITOR"]), 
+  checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
   validate(addUploadRequestSchema), 
+  filterWords("uploadRequestName"),
   uploadController.createUploadRequest
 );
 // delete upload request
 router.delete(
   "/requests/:id", 
   writeUploadLimiter, 
-  checkAccess(["CLASS", "EDITOR"]), 
+  checkAccess(["CLASS", "EDITOR"]),
+  protectDemoUploads,
   validate(deleteUploadRequestSchema), 
   uploadController.deleteUploadRequest
 );

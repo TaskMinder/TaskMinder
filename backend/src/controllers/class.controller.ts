@@ -14,7 +14,7 @@ export const getClassInfo = async (req: Request<{ id: string }>, res: Response, 
 export const createClass = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const classsCode = await classService.createClass(req.body, req.session);
-    res.status(200).json(classsCode);
+    res.status(201).json(classsCode);
   }
   catch (error) {
     next(error);

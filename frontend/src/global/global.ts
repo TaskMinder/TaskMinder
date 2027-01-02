@@ -62,6 +62,8 @@ export function isValidSite(site: string): boolean {
   return [
     "404",
     "about",
+    "banned",
+    "contact",
     "events",
     "homework",
     "join",
@@ -310,7 +312,14 @@ export function $cloneTemplate(selector: string, settings?: {id?: string, dataId
   }
 
   if (disabled !== undefined) {
-    children.find("[disabled]").addBack("[disabled]").attr("disabled", disabled ? "" : null);
+    children.find("[disabled]").addBack("[disabled]").each(function () {
+      if (disabled) {
+        $(this).attr("disabled", "");
+      }
+      else {
+        $(this).removeAttr("disabled");
+      }
+    });
   }
   return children;
 }
@@ -463,7 +472,7 @@ export async function loadTimetableData(date: Date): Promise<TimetableData[]> {
         subjectNameShort: subject.subjectNameShort,
         subjectNameSubstitution: subject.subjectNameSubstitution ?? [],
         teacherName:
-          (subject.teacherGender === "w" ? "Frau " : "") +
+          (subject.teacherGender === "f" ? "Frau " : "") +
           (subject.teacherGender === "m" ? "Herr " : "") +
           subject.teacherNameLong,
         teacherNameSubstitution: subject.teacherNameSubstitution ?? []
@@ -757,8 +766,12 @@ export function highlightUnavailable(): void {
 }
 
 export function openRequestQueueDB(): Promise<IDBDatabase> {
-  return new Promise(res => {
+  return new Promise((res, rej) => {
     const db = indexedDB.open("request-queue", 1);
+
+    db.addEventListener("error", () => {
+      rej(db.error);
+    });
 
     db.addEventListener("upgradeneeded", () => {
       db.result.createObjectStore("queue", {
@@ -915,8 +928,44 @@ async function getRequestDescription(req: SerializedRequest): Promise<string> {
     return "Stundenplan bearbeiten";
   }
 
-  default:
+  case "POST /reports": {
+    switch (jsonBody.targetType) {
+    case "event": {
+      await eventData.init();
+      const name = (await eventData()).find(e => e.eventId === jsonBody.targetId)?.name ?? "?";
+      return `Ereignis "${getText(name)}" melden`;
+    }
+    case "homework": {
+      await homeworkData.init();
+      const content = (await homeworkData()).find(h => h.homeworkId === jsonBody.targetId)?.content ?? "?";
+      return `Hausaufgabe "${getText(content, true)}" melden`;
+    }
+    case "upload": {
+      await uploadData.init();
+      const name = (await uploadData()).uploads.find(u => u.uploadId === jsonBody.targetId)?.uploadName ?? "?";
+      return `Datei "${getText(name)}" melden`;
+    }
+    case "account": {
+      await classMemberData.init();
+      const name = (await classMemberData()).find(m => m.accountId === jsonBody.targetId)?.username ?? "";
+      return `Nutzer ${getText(name)} melden`;
+    }
+    case "class": {
+      return "Aktuelle Klasse melden";
+    }
+    default: {
+      return "Einen Inhalt melden";
+    }
+    }
+  }
+
+  case "POST /feedback": {
+    return "Feedback geben";
+  }
+
+  default: {
     return "?";
+  }
   }
 }
 
@@ -1025,9 +1074,14 @@ async function clearRequestQueue(): Promise<void> {
   }
 }
 
+// 429 responses of /api/reports & /api/feedback:
+export const REPORT_EMAIL_LIMIT_TEXT = "Too many reports with this email address today. Send it without email address or try again tomorrow";
+export const DAILY_LIMIT_TEXT = "Too many requests, please try again later.";
+
+export const REPORT_TARGET_GONE_TEXT = "Report target not found in this class";
+
 async function getResponseFailReason(req: SerializedRequest, res: Response): Promise<string> {
-  const rawResBody = res.body;
-  const textResBody = rawResBody instanceof ArrayBuffer ? new TextDecoder().decode(rawResBody) : rawResBody;
+  const textResBody = await res.clone().text();
   const path = (new URL(req.url, globalThis.location.origin)).pathname.replace("/api", "");
   if (res.ok) return "";
   if (res.status === 401)
@@ -1035,7 +1089,8 @@ async function getResponseFailReason(req: SerializedRequest, res: Response): Pro
       + "Entweder deine Rolle wurde aktualisiert oder du musst dich erneut anmelden";
   if (res.status === 500) return "Auf unserem Server ist ein Problem aufgetreten.";
   if (res.status === 404) {
-    let type = "";
+    if (textResBody === REPORT_TARGET_GONE_TEXT) return "Der gemeldete Inhalt oder Nutzer ist in deiner Klasse nicht mehr verfügbar.";
+    let type = "Der Eintrag";
     if (path.startsWith("/homework")) type = "Die Hausaufgabe";
     if (path.startsWith("/events")) type = "Das Ereignis";
     if (path.startsWith("/uploads")) type = "Die Datei";
@@ -1054,6 +1109,15 @@ async function getResponseFailReason(req: SerializedRequest, res: Response): Pro
         const totalStorage = Number.parseInt(currentUploadData.totalStorage);
         return `Deine Klasse hat das Speicherlimit von ${bytesToText(totalStorage)} erreicht. Bitte lösche ältere Dateien.`;
       }
+    }
+  }
+  if (res.status === 429) {
+    if (textResBody === REPORT_EMAIL_LIMIT_TEXT) {
+      return "Du hast das heutige Limit an Meldungen für die angegebene E-Mail-Adresse erreicht. Du kannst fortfahren, wenn du die Antwort"
+        + " per E-Mail deaktivierst, oder auf morgen wartest.";
+    }
+    if (textResBody === DAILY_LIMIT_TEXT && ["/reports", "/feedback"].includes(path)) {
+      return "Das heutige Limit für Meldungen und Feedback ist erreicht. Bitte versuche es morgen erneut.";
     }
   }
   return "Ein unbekannter Fehler ist aufgetreten.";
@@ -1096,7 +1160,6 @@ export async function ajax(method: string, url: string, options?: AjaxOptions): 
   
   const mergedHeaders = new Headers(headers);
   mergedHeaders.set("Accept", "application/json");
-  mergedHeaders.set("X-CSRF-Token", await csrfToken());
   mergedHeaders.set("X-API-Version", (await bootstrap()).version);
 
   const fetchOptions: RequestInit = {
@@ -1134,12 +1197,17 @@ export async function ajax(method: string, url: string, options?: AjaxOptions): 
         responseText: text
       };
 
-      if (res.status === 500) {
-        $("#error-server-toast").toast("show");
-        throw error;
+      if (res.status === 403 && text === "Your account has been banned") {
+        if (!isSite("banned")) {
+          location.href = "/banned";
+        }
       }
       else if (res.status === 413 && text === "NGINX request size limit exceeded") {
         $("#nginx-size-limit-toast").toast("show");
+        throw error;
+      }
+      else if (res.status === 500) {
+        $("#error-server-toast").toast("show");
         throw error;
       }
       else if (res.status === 503) {
@@ -1191,16 +1259,20 @@ export async function renderAll(): Promise<void> {
     setRenderOnUserChangeListener = true;
   }
   const s = getSite();
-  const mod = await import(`../../pages/${s}/${s}.js`);
-  if (mod.renderAllFn) {
-    await mod.renderAllFn();
+  if (isValidSite(s)) {
+    const mod = await import(`../../pages/${s}/${s}.js`);
+    if (mod.renderAllFn) {
+      await mod.renderAllFn();
+    }
   }
   $("body").css({ display: "flex" });
 }
 let setRenderOnUserChangeListener = false;
 
 export async function reloadAll(): Promise<void> {
-  for (const d of socketDataAccessors) await d.reload({ silent: true });
+  if (user.classJoined) {
+    await Promise.all(socketDataAccessors.map(d => d.reload({ silent: true })));
+  }
   await renderAll();
 }
 
@@ -1360,6 +1432,58 @@ export function createSocketDataAccessor<DataType>(name: string, socketEv: strin
   return accessor;
 }
 
+// Private offline data (cached API responses, queued writes) belongs to one account and class.
+// It must not carry over to the next identity (login, logout, register, joining/leaving/being removed from a class).
+const OFFLINE_IDENTITY_KEY = "offline-identity";
+
+async function clearPrivateOfflineData(): Promise<void> {
+  // the service worker caches API responses in "api-v<version>"
+  if ("caches" in globalThis) {
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames.filter(name => name.startsWith("api-v")).map(name => caches.delete(name)));
+  }
+  // discard queued writes of the previous identity instead of replaying them as the new one
+  const db = await openRequestQueueDB();
+  db.transaction("queue", "readwrite").objectStore("queue").clear();
+  await renderRequestQueue();
+}
+
+async function syncOfflineIdentity(accountId: number | string, classId: number | string | null | undefined): Promise<void> {
+  // offline (or maintenance) the auth response comes from the same cache as the data, so both still match
+  const b = await bootstrap();
+  if (!b.online || b.maintenance) return;
+
+  const identity = `${accountId}:${classId ?? ""}`;
+  let storedIdentity: string | null;
+  try {
+    storedIdentity = localStorage.getItem(OFFLINE_IDENTITY_KEY);
+  }
+  catch {
+    return;
+  }
+  if (storedIdentity === identity) return;
+
+  // never block auth: if IndexedDB or CacheStorage fail, keep the old identity and retry on the next auth
+  try {
+    await clearPrivateOfflineData();
+  }
+  catch (err) {
+    console.error("Clearing private offline data failed: ", err);
+    return;
+  }
+  try {
+    localStorage.setItem(OFFLINE_IDENTITY_KEY, identity);
+  }
+  catch {
+    // storage unavailable: data is cleared again on the next auth
+  }
+}
+
+// same pages as redirectBanned on the server, which is not asked after a login without page load or for a cached page
+function redirectBanned(): void {
+  if (isSite("join", "main", "homework", "events", "uploads")) document.location.replace("/banned");
+}
+
 // User
 export const user = {
   isAuthed: false as boolean,
@@ -1367,8 +1491,10 @@ export const user = {
   username: "" as string,
   classJoined: null as boolean | null,
   permissionLevel: 0 as number,
+  isDemoVisitor: false as boolean,
   classId: 0 as number,
   accountId: 0 as number,
+  ban: null as { bannedAt: number, basis: "terms" | "illegal", reason: string } | null,
   changeEvents: 0,
 
   _eventListeners: {} as Record<UserEventName, UserEventCallback[]>,
@@ -1385,8 +1511,13 @@ export const user = {
     user.username = json.account?.username ?? "";
     user.classJoined = json.classJoined;
     user.permissionLevel = json.permissionLevel ?? 0;
+    user.isDemoVisitor = (json.isDemoClass ?? false) && user.permissionLevel < 3;
     user.classId = json.classId;
     user.accountId = json.account?.accountId ?? "";
+    user.ban = json.ban;
+
+    await syncOfflineIdentity(user.accountId, user.classId);
+    if (json.ban) redirectBanned();
 
     user.changeEvents++;
     this._authAwaits.forEach(res => res());
@@ -1420,9 +1551,6 @@ export const user = {
     return this;
   }
 };
-
-// CSRF token
-export const csrfToken = createDataAccessor<string>("csrfToken");
 
 // Bootstrap
 export const bootstrap = createDataAccessor<Bootstrap>("bootstrap");
@@ -1462,7 +1590,7 @@ export const lessonData = createSocketDataAccessor<LessonData>("lessonData", "up
 export const subjectData = createSocketDataAccessor<SubjectData>("subjectData", "updateSubjects", {
   reload: "/api/subjects"
 });
-export const substitutionsData = createDataAccessor<SubstitutionsData>("substitutionsData", {
+export const substitutionsData = createSocketDataAccessor<SubstitutionsData>("substitutionsData", "updateSubstitutions", {
   reload: "/api/substitutions"
 });
 export const teamsData = createSocketDataAccessor<TeamsData>("teamsData", "updateTeams", {
@@ -1474,6 +1602,8 @@ export const uploadData = createSocketDataAccessor<UploadData>("uploadData", "up
 export const uploadRequestsData = createSocketDataAccessor<UploadRequestsData>("uploadRequestsData", "updateUploadRequests", {
   reload: "/api/uploads/requests"
 });
+
+substitutionsData.on("change", () => classSubstitutionsData.reload());
 
 async function onUnavailable(): Promise<void> {
   $("#unavailable-hint").show();
@@ -1532,18 +1662,6 @@ function toggleScrollFade(el: HTMLElement): void {
 }
 
 export async function init(): Promise<void> {
-  try {
-    const res = await fetch("/csrf-token");
-    if (!res.ok) {
-      console.error(`initCSRF: Failed to fetch token - status: ${res.status}`);
-    }
-    const data = await res.json();
-    csrfToken(data.csrfToken);
-  }
-  catch (error) {
-    console.error("initCSRF: Error fetching token:", error);
-  }
-
   try {
     const res = await fetch("/bootstrap");
 

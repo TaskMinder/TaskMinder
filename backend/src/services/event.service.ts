@@ -3,14 +3,15 @@ import { redisClient, cacheExpiration, CACHE_KEY_PREFIXES, generateCacheKey } fr
 import { emitSocketToClass, SOCKET_EVENTS } from "../config/socket.js";
 import * as sass from "sass";
 import { prisma } from "../config/prisma.js";
+import { PERSONAL_TEAM_ID } from "../config/constants.js";
 import {
   isValidColor,
   isValidTeamId,
   lessonDateEventAtLeastOneNull,
-  BigIntreplacer,
   isValidEventTypeId,
   dateChecker
 } from "../utils/validate.functions.js";
+import { BigIntreplacer, personalOwnerId, throwError } from "../utils/common.functions.js";
 import { invalidateCache, updateCacheData } from "../config/redis.js";
 import { assertPermissionLevel, ROLES } from "../middleware/access.middleware.js";
 import { Session, SessionData } from "express-session";
@@ -25,11 +26,9 @@ import {
   pinEventTypeBody
 } from "../schemas/event.schema.js";
 import { Prisma } from "../prisma/generated/prisma/client.js";
+import { saveDemoEvent } from "./demo.service.js";
 
 const inFlightStyleBuild = new Map<number, Promise<string>>();
-
-// personal (account-scoped) events are not team-scoped; store this sentinel as teamId
-const PERSONAL_TEAM_ID = -1;
 
 // canonical ordering used for both DB queries and the in-memory merge of the
 // shared and personal cache partitions; compareEvent() must mirror this
@@ -54,6 +53,7 @@ type SortableEvent = {
 // in-memory comparator mirroring EVENT_ORDER_BY, used when merging the shared
 // and personal partitions read from the cache into a single ordered list
 // (nullable endDate/description sort last, matching Postgres NULLS LAST on ASC)
+// eslint-disable-next-line complexity
 function compareEvent(a: SortableEvent, b: SortableEvent): number {
   if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
   const startA = Number(a.startDate), startB = Number(b.startDate);
@@ -87,15 +87,18 @@ async function fetchEventPartition(
     }
   }
 
-  const data = await prisma.event.findMany({ where, orderBy: EVENT_ORDER_BY });
+  const rows = await prisma.event.findMany({
+    where,
+    orderBy: EVENT_ORDER_BY
+  });
   try {
-    await updateCacheData(data, cacheKey);
+    await updateCacheData(rows, cacheKey);
   }
   catch (err) {
     logger.error(`Error updating Redis cache: ${err}`);
     // fall through to prevent crashes and rely on DB
   }
-  return JSON.parse(JSON.stringify(data, BigIntreplacer));
+  return JSON.parse(JSON.stringify(rows, BigIntreplacer));
 }
 
 // resolve owner + team scope for a create/edit and authorize accordingly:
@@ -105,25 +108,19 @@ async function resolveEventScope(
   isPersonal: boolean,
   teamId: number,
   session: Session & Partial<SessionData>
-): Promise<{ accountId: number | null; storedTeamId: number }> {
+): Promise<{ ownerAccountId: number | null; storedTeamId: number }> {
   if (isPersonal) {
     if (!session.account) {
-      const err: RequestError = {
-        name: "Unauthorized",
-        status: 401,
-        message: "An account is required to create or modify personal events",
-        expected: true
-      };
-      throw err;
+      throwError("Unauthorized", 401, "An account is required to create or modify personal events");
     }
     // ensure the account actually belongs to this class (also repairs stale session state)
     await assertPermissionLevel(session, ROLES.MEMBER);
-    return { accountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
+    return { ownerAccountId: session.account.accountId, storedTeamId: PERSONAL_TEAM_ID };
   }
 
   await assertPermissionLevel(session, ROLES.EDITOR);
   await isValidTeamId(teamId, session);
-  return { accountId: null, storedTeamId: teamId };
+  return { ownerAccountId: null, storedTeamId: teamId };
 }
 
 // authorize a mutation (edit/delete/pin) on an existing row by its current ownership:
@@ -135,17 +132,19 @@ async function authorizeEventMutation(
   if (ownerAccountId !== null) {
     // 404 (not 403) so the existence of another user's personal item is not revealed
     if (!session.account || session.account.accountId !== ownerAccountId) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
     return;
   }
   await assertPermissionLevel(session, ROLES.EDITOR);
+}
+
+// after an event was deleted (deleteEvent, moderation)
+export async function announceEventRemoval(classId: number, ownerAccountId: number | null): Promise<void> {
+  // invalidate cache
+  await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), ownerAccountId?.toString());
+  // send socket event
+  emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
 }
 
 export const eventService = {
@@ -156,7 +155,7 @@ export const eventService = {
 
     // shared (team-scoped) events, cached per class
     const sharedKey = generateCacheKey(CACHE_KEY_PREFIXES.EVENT, session.classId!);
-    const shared = await fetchEventPartition(sharedKey, { classId, accountId: null });
+    const shared = await fetchEventPartition(sharedKey, { classId, isPersonal: false });
 
     // anonymous / no-account viewers only ever see shared events
     if (accountId === undefined) {
@@ -165,7 +164,7 @@ export const eventService = {
 
     // this account's personal events, cached per account
     const personalKey = generateCacheKey(CACHE_KEY_PREFIXES.EVENT, session.classId!, accountId.toString());
-    const personal = await fetchEventPartition(personalKey, { classId, accountId });
+    const personal = await fetchEventPartition(personalKey, { classId, isPersonal: true, authorAccountId: accountId });
 
     // merge the two partitions and re-sort to preserve canonical order
     return [...shared, ...personal].sort(compareEvent);
@@ -184,23 +183,19 @@ export const eventService = {
       },
       select: {
         teamId: true,
-        accountId: true
+        isPersonal: true,
+        authorAccountId: true
       }
     });
 
     if (!existingEvent) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
+    const ownerAccountId = personalOwnerId(existingEvent);
 
     // owner may pin personal items; editor may pin shared items
-    await authorizeEventMutation(existingEvent.accountId, session);
-    if (existingEvent.accountId === null) {
+    await authorizeEventMutation(ownerAccountId, session);
+    if (!existingEvent.isPersonal) {
       await isValidTeamId(existingEvent.teamId, session);
     }
 
@@ -216,19 +211,14 @@ export const eventService = {
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2025") {
-        const reqErr: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Event not found",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Not Found", 404, "Event not found");
       }
       throw err;
     }
 
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existingEvent.accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), ownerAccountId?.toString());
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
   async addEvent(
@@ -245,9 +235,11 @@ export const eventService = {
     lessonDateEventAtLeastOneNull(endDate, lesson);
     await isValidEventTypeId(eventTypeId, session);
     // authorize + resolve owner/team for shared vs personal
-    const { accountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
+    const { ownerAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
+    const creatorAccountId = session.account?.accountId ?? null;
+    let eventId: number;
     try {
-      await prisma.event.create({
+      ({ eventId } = await prisma.event.create({
         data: {
           eventTypeId: eventTypeId,
           classId,
@@ -258,30 +250,21 @@ export const eventService = {
           lesson: lesson,
           endDate: endDate,
           teamId: storedTeamId,
-          accountId: accountId,
+          isPersonal,
+          // also owner of personal event (personal requires account)
+          authorAccountId: creatorAccountId,
+          lastEditorAccountId: creatorAccountId,
           createdAt: BigInt(Date.now())
         }
-      });
+      }));
     }
     catch (err) {
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`addEvent failed with unexpected database error: ${err}`);
@@ -289,11 +272,13 @@ export const eventService = {
     }
 
     // invalidate cache
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), accountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), ownerAccountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
+  // eslint-disable-next-line complexity
   async editEvent(
     reqParams: editEventTypeParams,
     reqBody: editEventTypeBody,
@@ -313,23 +298,18 @@ export const eventService = {
     // load current ownership to authorize the edit and know which caches to bust
     const existing = await prisma.event.findFirst({
       where: { eventId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
+    const oldOwnerAccountId = personalOwnerId(existing);
 
     // authorize against the CURRENT state (who may touch this row)
-    await authorizeEventMutation(existing.accountId, session);
+    await authorizeEventMutation(oldOwnerAccountId, session);
     // authorize against the TARGET state and resolve the new owner/team (allows toggling)
-    const { accountId: newAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
+    const { ownerAccountId: newOwnerAccountId, storedTeamId } = await resolveEventScope(isPersonal, teamId, session);
 
     try {
       const updated = await prisma.event.updateMany({
@@ -345,41 +325,28 @@ export const eventService = {
           lesson: lesson,
           endDate: endDate,
           teamId: storedTeamId,
-          accountId: newAccountId
+          isPersonal,
+          // whoever makes shared event personal becomes author
+          // otherwise author stays (undefined = unchanged)
+          authorAccountId: newOwnerAccountId ?? undefined,
+          // null after anonymous edit
+          lastEditorAccountId: session.account?.accountId ?? null
         }
       });
       // if affected rows is 0 -> throw error
       if (updated.count === 0) {
-        const err: RequestError = {
-          name: "Not Found",
-          status: 404,
-          message: "Event not found for update",
-          expected: true
-        };
-        throw err;
+        throwError("Not Found", 404, "Event not found for update");
       }
     }
     catch (err) {
       if ((err as RequestError)?.expected) throw err;
 
       if (err instanceof Prisma.PrismaClientValidationError) {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid data format",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid data format");
       }
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-        const reqErr: RequestError = {
-          name: "Bad Request",
-          status: 400,
-          message: "Invalid relation reference",
-          expected: true
-        };
-        throw reqErr;
+        throwError("Bad Request", 400, "Invalid relation reference");
       }
 
       logger.error(`editEvent failed with unexpected database error: ${err}`);
@@ -387,10 +354,11 @@ export const eventService = {
     }
 
     // bust every partition this edit could have touched (old owner + new owner/shared)
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existing.accountId?.toString());
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), newAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), oldOwnerAccountId?.toString());
+    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), newOwnerAccountId?.toString());
     // send socket event
     emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await saveDemoEvent(eventId, session);
   },
 
   async deleteEvent(reqParams: deleteEventTypeParams, session: Session & Partial<SessionData>) {
@@ -401,21 +369,16 @@ export const eventService = {
 
     const existing = await prisma.event.findFirst({
       where: { eventId, classId },
-      select: { accountId: true }
+      select: { isPersonal: true, authorAccountId: true }
     });
 
     if (!existing) {
-      const err: RequestError = {
-        name: "Not Found",
-        status: 404,
-        message: "Event not found",
-        expected: true
-      };
-      throw err;
+      throwError("Not Found", 404, "Event not found");
     }
+    const ownerAccountId = personalOwnerId(existing);
 
     // owner may delete personal; editor may delete shared
-    await authorizeEventMutation(existing.accountId, session);
+    await authorizeEventMutation(ownerAccountId, session);
 
     await prisma.event.deleteMany({
       where: {
@@ -423,11 +386,8 @@ export const eventService = {
         classId
       }
     });
-
-    // invalidate cache
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, classId.toString(), existing.accountId?.toString());
-    // send socket event
-    emitSocketToClass(classId, SOCKET_EVENTS.EVENTS);
+    await announceEventRemoval(classId, ownerAccountId);
+    await saveDemoEvent(eventId, session);
   },
 
   async getEventTypeData(session: Session & Partial<SessionData>) {
@@ -496,13 +456,7 @@ export const eventService = {
       for (const eventType of eventTypes) {
         isValidColor(eventType.color);
         if (eventType.name.trim() === "") {
-          const err: RequestError = {
-            name: "Bad Request",
-            status: 400,
-            message: "Invalid data format",
-            expected: true
-          };
-          throw err;
+          throwError("Bad Request", 400, "Invalid data format");
         }
 
         if (eventType.eventTypeId === "") {
@@ -525,13 +479,7 @@ export const eventService = {
           });
 
           if (updated.count === 0) {
-            const err: RequestError = {
-              name: "Not Found",
-              status: 404,
-              message: "Event type not found for update",
-              expected: true
-            };
-            throw err;
+            throwError("Not Found", 404, "Event type not found for update");
           }
         }
       }

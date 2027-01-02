@@ -2,7 +2,7 @@ import z from "zod";
 
 export const getClassInfoSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -27,7 +27,7 @@ export const joinClassSchema = z.object({
 
 export const leaveClassSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -35,7 +35,7 @@ export const leaveClassSchema = z.object({
 
 export const deleteClassSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -43,7 +43,7 @@ export const deleteClassSchema = z.object({
 
 export const changeDefaultPermissionSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
@@ -53,13 +53,13 @@ export const changeDefaultPermissionSchema = z.object({
 
 export const setClassMembersPermissionsSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
     classMembers: z.array(
       z.object({
-        accountId: z.number(),
+        accountId: z.number().int(),
         permissionLevel: z.coerce.number().int().min(0).max(3)
       })
     )
@@ -68,13 +68,13 @@ export const setClassMembersPermissionsSchema = z.object({
 
 export const kickClassMembersSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
     classMembers: z.array(
       z.object({
-        accountId: z.coerce.number()
+        accountId: z.coerce.number().int()
       })
     )
   })
@@ -82,7 +82,7 @@ export const kickClassMembersSchema = z.object({
 
 export const getClassMembersSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -90,7 +90,7 @@ export const getClassMembersSchema = z.object({
 
 export const kickLoggedOutUsersSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -98,7 +98,7 @@ export const kickLoggedOutUsersSchema = z.object({
 
 export const changeClassNameSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
@@ -108,7 +108,7 @@ export const changeClassNameSchema = z.object({
 
 export const changeClassCodeSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -116,7 +116,7 @@ export const changeClassCodeSchema = z.object({
 
 export const upgradeTestClassSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()

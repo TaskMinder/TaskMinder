@@ -1,7 +1,6 @@
 Sitemap: https://app.taskminder.de/sitemap.xml
 
 User-agent: *
-Disallow: /csrf-token
 Disallow: /bootstrap
 Disallow: /main
 Disallow: /homework

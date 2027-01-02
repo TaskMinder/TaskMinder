@@ -11,33 +11,33 @@ export const addHomeworkSchema = z.object({
   params: z.object({}),
   query: z.object({}),
   body: z.strictObject({
-    subjectId: z.coerce.number(),
+    subjectId: z.coerce.number().int(),
     content: z.string().trim().min(1).max(1024),
-    assignmentDate: z.coerce.number(),
-    submissionDate: z.coerce.number(),
-    teamId: z.coerce.number(),
+    assignmentDate: z.coerce.number().int(),
+    submissionDate: z.coerce.number().int(),
+    teamId: z.coerce.number().int(),
     isPersonal: isPersonalField
   })
 });
 
 export const editHomeworkSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
-    subjectId: z.coerce.number(),
+    subjectId: z.coerce.number().int(),
     content: z.string().trim().min(1).max(1024),
-    assignmentDate: z.coerce.number(),
-    submissionDate: z.coerce.number(),
-    teamId: z.coerce.number(),
+    assignmentDate: z.coerce.number().int(),
+    submissionDate: z.coerce.number().int(),
+    teamId: z.coerce.number().int(),
     isPersonal: isPersonalField
   })
 });
 
 export const deleteHomeworkSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.unknown()
@@ -45,7 +45,7 @@ export const deleteHomeworkSchema = z.object({
 
 export const checkHomeworkSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({
@@ -55,7 +55,7 @@ export const checkHomeworkSchema = z.object({
 
 export const pinHomeworkSchema = z.object({
   params: z.object({
-    id: z.coerce.number()
+    id: z.coerce.number().int()
   }),
   query: z.object({}),
   body: z.strictObject({

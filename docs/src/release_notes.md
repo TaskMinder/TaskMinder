@@ -4,6 +4,44 @@ All changes are grouped by type and the latest version appears first.
 
 ---
 
+## \[v2.4.0] - 2027-01-??
+
+### Breaking Changes
+* chore(deploy): require docker secrets `brevo_api_key.txt` and `moderation_password.txt`, moderation panel served at `moderation.<domain>`
+
+### Added
+* feat(report): let class members (also anonymous) report shared items, accounts and their class
+* feat(moderation): add password-protected moderation panel with bans and reporter mails
+* feat(moderation): replace blocked words with `***` in texts other users can see; refuse usernames with blocked words
+* feat(feedback): let everyone except banned accounts (also without login or class) send bug reports and feedback, mailed to support@taskminder.de
+* feat(homework/events/uploads): return account ids of author (uploader) and last editor
+* feat(demo): visitors can edit homework and events of the demo class; every 15 minutes it is restored as its admins left it
+* feat(substitutions): emit `updateSubstitutions` to a school's classes when its plan changes
+* feat(landing): add mb21 award and animated quote carousel
+* docs(legal): add DSA contact points, word filter, reports, moderation, appeals, feedback and Brevo to terms, privacy policy and legal notice
+
+### Fixed
+* fix(upload): editing an upload with new files no longer fails with "Invalid upload id"
+* fix(upload): avoid truncated uploads on iOS/iPadOS WebKit ("Unexpected end of form")
+* fix(upload): 400 instead of 500 for malformed multipart uploads; show readable failure reasons without exposing internal errors
+* fix(offline): clear cached data and queued requests when account or class changes (shared devices)
+* fix(offline): show an offline page instead of a plain-text error
+* fix(demo): password, username, class and existence of the public `demo` account can no longer be changed by visitors
+* fix(demo): find the demo class only by its class code, not by the name "Demo" any class can have
+* fix(settings): show the saved default role instead of always "Mitglied"
+* fix(upload): hide buttons for upload requests and duplicating files from members without edit permission
+* fix(api): 400 for ids, dates and other numbers that are not integers
+
+### Changed
+* chore(copyright): change copyright year to 2027
+* chore(security): replace CSRF token with `Sec-Fetch-Site`/`Origin` check
+* chore(api): respond with 201 instead of 200 when homework, events, uploads and classes are created
+* refactor(homework/events): return `isPersonal` instead of `accountId`; the owner of a personal item is its `authorAccountId`
+* chore(subject): rename teacher salutation values from m/w/d to m/f/d
+* chore(packages): bump packages (npm, vendor, docker)
+
+---
+
 ## \[v2.3.2] - 2026-10-26
 
 ### Fixed

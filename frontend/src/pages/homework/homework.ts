@@ -22,7 +22,8 @@ import {
   getNextLessonWithDate,
   checkTeamInputForSuspicious,
   RelativeDirection,
-  showButtonLoading
+  showButtonLoading,
+  classMemberData
 } from "../../global/global.js";
 import { HomeworkData, SingleHomeworkData } from "../../global/types";
 import { richTextToHtml, richTextToPlainText } from "../../snippets/richTextarea/richTextarea.js";
@@ -76,6 +77,7 @@ async function getFilteredHomeworkData(): Promise<(HomeworkData[number] & { chec
 async function renderHomeworkList(): Promise<void> {
   const newContent = $("<div></div>");
 
+  const currentClassMemberData = await classMemberData();
   const data = await getFilteredHomeworkData();
 
   let foundNextWeek = false;
@@ -139,17 +141,20 @@ async function renderHomeworkList(): Promise<void> {
     const assignmentDate = getDisplayDate(homework.assignmentDate, {relativeDirection: RelativeDirection.PAST});
     const submissionDate = getDisplayDate(homework.submissionDate, {relativeDirection: RelativeDirection.FUTURE});
 
+    const author = currentClassMemberData.find(m => m.accountId === homework.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === homework.lastEditorAccountId);
+
     // The template for a homework with checkbox and edit options
     const template = $(`
-      <div class="mb-1 mt-2 d-flex">
-        <div class="form-check flex-grow-1 homework${homework.accountId === null ? "" : " homework-private"}">
+      <div class="mb-1 mt-2 d-flex homework${homework.isPersonal ? " homework-private" : ""}">
+        <div class="form-check flex-grow-1">
           <div class="homework-check-wrapper form-check-input invisible">
             <input type="checkbox" class="form-check-input homework-check visible" id="homework-check-${homeworkId}"
               data-id="${homeworkId}" ${homework.checked ? "checked" : ""}>
           </div>
           <label class="form-check-label" for="homework-check-${homeworkId}">
             <i class="fas fa-thumbtack ${homework.isPinned ? "" : "d-none"} opacity-75" aria-hidden="true">
-            </i><i class="fas fa-user-lock ${homework.accountId ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
+            </i><i class="fas fa-user-lock ${homework.isPersonal ? "" : "d-none"} opacity-75" aria-hidden="true"></i>
             <b>${escapeHTML(subject)}</b>
           </label>
           <span class="homework-content"></span>
@@ -175,9 +180,20 @@ async function renderHomeworkList(): Promise<void> {
                 <i class="fas fa-clone opacity-75" aria-hidden="true"></i> Duplizieren
               </button>
               <hr class="dropdown-divider">
+              ${(homework.isPersonal || (homework.authorAccountId === user.accountId && homework.lastEditorAccountId === user.accountId)) ? "" :
+    `<a class="dropdown-item dropdown-item-danger homework-report" href="/contact?concern=report&targetType=homework&targetId=${homeworkId}">
+                  <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
+                </a>`
+}
               <button class="dropdown-item dropdown-item-danger homework-delete" data-id="${homeworkId}">
                 <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
               </button>
+              <hr class="dropdown-divider">
+              <div class="form-text mx-3 text-nowrap">
+                Erstellt: ${author ? escapeHTML(author.username) : "<i>Unbekannt</i>"}
+                <br>
+                Bearbeitet: ${lastEditor ? escapeHTML(lastEditor.username) : "<i>Unbekannt</i>"}
+              </div>
             </ul>
           </div>
         </div>
@@ -514,7 +530,7 @@ async function manageHomework(mode: "add" | "edit", homework: Partial<SingleHome
   $("#manage-homework-content").val(homework?.content ?? "");
   $("#manage-homework-date-assignment").val(msToInputDate(homework?.assignmentDate ?? ""));
   $("#manage-homework-date-submission").val(msToInputDate(homework?.submissionDate ?? ""));
-  const visibility = user.permissionLevel === 0 ? "private" : (homework?.accountId ? "private" : (homework?.teamId ?? -1) === -1 ? "all" : "team");
+  const visibility = user.permissionLevel === 0 ? "private" : (homework?.isPersonal ? "private" : (homework?.teamId ?? -1) === -1 ? "all" : "team");
   $("#manage-homework-visibility-private").prop("checked", visibility === "private");
   $("#manage-homework-visibility-team").prop("checked", visibility === "team");
   $("#manage-homework-visibility-all").prop("checked", visibility === "all");
@@ -689,300 +705,298 @@ function toggleShownButtons(): void {
   $("#manage-homework-visibility-label, #manage-homework-visibility").toggle(user.permissionLevel >= 1);
   $("#show-add-homework-button").toggle(user.permissionLevel >= 1 || (user.loggedIn ?? false));
   $(".homework:not(.homework-private)")
-    .find(".homework-edit, .homework-pin, .homework-delete, .dropdown-divider:has(~ .homework-delete)").toggle(user.permissionLevel >= 1);
+    .find(".homework-edit, .homework-pin, .homework-delete").toggle(user.permissionLevel >= 1);
 }
 
-export async function init(): Promise<void> {
-  return new Promise(res => {
-    justCheckedHomeworkId = -1;
-    animations = JSON.parse(localStorage.getItem("animations") ?? "true") as boolean;
-    homeworkFeedbackLastPercentage = null as null | number;
+export function init(): Promise<void> {
+  justCheckedHomeworkId = -1;
+  animations = JSON.parse(localStorage.getItem("animations") ?? "true") as boolean;
+  homeworkFeedbackLastPercentage = null as null | number;
 
-    function appendFilterContent(): void {
-      $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
-    }
+  function appendFilterContent(): void {
+    $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
+  }
 
-    $("#filter-toggle").on("click", function () {
-      appendFilterContent();
-      if (window.innerWidth >= 768) $("#filter-modal").modal("show");
-      else $("#filter-offcanvas").offcanvas("show");
-    });
+  $("#filter-toggle").on("click", function () {
     appendFilterContent();
-
-    $("#search-toggle").on("change", function () {
-      const checked = $(this).is(":checked");
-      $("#search-homework").toggle(checked);
-      if (checked) $("#search-homework input").trigger("focus");
-      else $("#search-homework").val("").trigger("input");
-    }).prop("checked", false).trigger("change");
-
-    updateFilters(true);
-    $(".filter-reset").on("click", () => {
-      localStorage.setItem("homeworkFilter", "{}");
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    $("#search-homework").on("input", renderHomeworkList);
-
-    async function subjectInputCallback(this: HTMLElement): Promise<void> {
-      const now = new Date();
-
-      const selectedSubjectId = $(this).val()?.toString();
-      const selectedSubjectName = $(this).find("option:selected").text();
-      if (selectedSubjectId === undefined) {
-        return;
-      }
-
-      const nextLessonWithDate = await getNextLessonWithDate(Number.parseInt(selectedSubjectId));
-
-      if (selectedSubjectId === "-1" || nextLessonWithDate === null) { // "Other" or never in timetable
-        $("#manage-homework-visibility-team-select").val("-1").removeClass("is-autocompleted is-suspicious");
-        autocomplete($("#manage-homework-date-submission"), msToInputDate(now.setDate(now.getDate() + 7)));
-        $("#manage-homework-date-submission").removeClass("is-suspicious").find("~ .autocompleted-feedback")
-          .html("Automatisch: Eine Woche");
-        return;
-      }
-
-      $("#manage-homework-date-submission ~ .autocompleted-feedback").html("Automatisch: Die nächste Stunde in <b></b>");
-
-      const $submissionDate = $("#manage-homework-date-submission");
-      if (autocomplete($submissionDate, msToInputDate(nextLessonWithDate.date.getTime()))) {
-        // The user hasn't decided for a specific submission date
-        $submissionDate.find("~ .autocompleted-feedback b").text(selectedSubjectName);
-      }
-      else {
-        $submissionDate.trigger("autocomplete");
-      }
-
-      const teamId = nextLessonWithDate.lesson.teamId;
-      autocomplete($("#manage-homework-visibility-team-select"), teamId, "");
-      $("#manage-homework-visibility-team-select").find("~ .autocompleted-feedback b").text(selectedSubjectName);
-      if (teamId === -1) {
-        $("#manage-homework-visibility-team-select").removeClass("is-autocompleted");
-      }
-    }
-
-    const checkSubmissionAfterAssignment = (): void => {
-      const assignment = getInputValue($("#manage-homework-date-assignment"));
-      const submission = getInputValue($("#manage-homework-date-submission"));
-      if (assignment === "" || submission === "") return;
-      $("#manage-homework-date-submission").toggleClass("is-invalid", new Date(assignment).getTime() > new Date(submission).getTime());
-    };
-
-    async function dateAssignmentInputCallback(this: HTMLElement): Promise<void> {
-      const val = getInputValue($(this));
-      if (val === "") {
-        $(this).removeClass("is-suspicious");
-        return;
-      }
-
-      checkSubmissionAfterAssignment();
-
-      const date = new Date(val);
-      const now = new Date();
-
-      $(this).toggleClass("is-suspicious", date.getTime() > now.getTime() && !isSameDay(date, now));
-    }
-
-    async function dateSubmissionInputCallback(this: HTMLElement): Promise<void> {
-      const val = getInputValue($(this));
-      if (val === "") {
-        $(this).removeClass("is-suspicious is-invalid");
-        return;
-      }
-
-      checkSubmissionAfterAssignment();
-      
-      const date = new Date(val);
-      const now = new Date();
-      if (date.getTime() < now.getTime() && !isSameDay(date, now)) {
-        $(this).addClass("is-suspicious").find("~ .suspicious-feedback")
-          .html("Bist du dir sicher? Dieses Datum liegt in der Vergangenheit!");
-        return;
-      }
-
-      const selectedSubjectId = $("#manage-homework-subject").val()?.toString() ?? "";
-      const selectedSubjectName = $("#manage-homework-subject option:selected").text();
-
-      const nextLessonWithDate = await getNextLessonWithDate(Number.parseInt(selectedSubjectId));
-
-      if (selectedSubjectId !== "-1" && nextLessonWithDate !== null) {
-        if (!nextLessonWithDate.otherWeekDays.includes(new Date(val).getDay() - 1)) {
-          $(this).addClass("is-suspicious").find("~ .suspicious-feedback")
-            .html(`Bist du dir sicher? An diesem Tag gibt es im Fach <b>${escapeHTML(selectedSubjectName)}</b> keinen Unterricht!`);
-          return;
-        }
-      }
-
-      $(this).removeClass("is-suspicious");
-    }
-
-    $("#manage-homework-subject").on("input autocomplete", function () {
-      subjectInputCallback.call(this);
-    });
-    $("#manage-homework-date-assignment").on("input autocomplete", function () {
-      dateAssignmentInputCallback.call(this);
-    });
-    $("#manage-homework-date-submission").on("input autocomplete", function () {
-      dateSubmissionInputCallback.call(this);
-    });
-    $("#manage-homework-visibility-team-select").on("input autocomplete", function () {
-      if (user.permissionLevel >= 1 && $(this).val() !== null) {
-        $("#manage-homework-visibility-team").prop("checked", true);
-      }
-      checkTeamInputForSuspicious.call(this);
-    });
-
-    // On changing any information in the manage homework modal, disable the manage button if any information is empty
-    $(".manage-homework-input").on("input", toggleManageHomeworkDisabled);
-
-    $("#app").on("click", "#homework-feedback-random", prepareRandomHomework);
-
-    $("#show-add-homework-button").on("click", () => {
-      manageHomework("add", {});
-    });
-    
-    // Request editing the homework on clicking its edit icon
-    $("#app").on("click", ".homework-edit", async function () {
-      manageHomework("edit", (await homeworkData()).find(h => h.homeworkId === $(this).data("id")) ?? {});
-    });
-
-    // Pin the homework on clicking its pin icon
-    $("#app").on("click", ".homework-pin", function () {
-      pinHomework($(this).data("id"));
-    });
-    
-    // Clone the homework on clicking its clone icon
-    $("#app").on("click", ".homework-clone", async function () {
-      manageHomework("add", (await homeworkData()).find(h => h.homeworkId === $(this).data("id")) ?? {});
-    });
-
-    // Request deleting the homework on clicking its delete icon
-    $("#app").on("click", ".homework-delete", function () {
-      deleteHomework($(this).data("id"));
-    });
-
-    // Request checking the homework on clicking its checkbox
-    $("#app").on("click", ".homework-check", function () {
-      checkHomework($(this).data("id"));
-    });
-
-    // On changing the filter unchecked option, update the homework list & saved filters
-    $("#filter-status-unchecked").on("change", () => {
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.statusUnchecked = $("#filter-status-unchecked").prop("checked");
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    // On changing the filter checked option, update the homework list & saved filters
-    $("#filter-status-checked").on("change", () => {
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.statusChecked = $("#filter-status-checked").prop("checked");
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    // On clicking the all subjects option, check all and update the homework list
-    $("#filter-subject-all").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.subject ??= {};
-      $(".filter-subject-option").prop("checked", true);
-      $(".filter-subject-option").each(function () {
-        filterData.subject[$(this).data("id")] = true;
-      });
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    // On clicking the none subjects option, uncheck all and update the homework list
-    $("#filter-subject-none").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.subject ??= {};
-      $(".filter-subject-option").prop("checked", false);
-      $(".filter-subject-option").each(function () {
-        filterData.subject[$(this).data("id")] = false;
-      });
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    // If any subject filter gets changed, update the shown homework
-    $("#app").on("change", ".filter-subject-option", function () {
-      renderHomeworkList();
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.subject ??= {};
-      filterData.subject[$(this).data("id")] = $(this).prop("checked");
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      updateFilters();
-    });
-
-    // On changing any filter date option, update the homework list
-    $("#filter-date-from").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-
-      updateFilters();
-      renderHomeworkList();
-    });
-
-    // On changing any filter date option, update the homework list
-    $("#filter-date-until").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      normalDate.setMonth(normalDate.getMonth() + 1);
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
-      filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
-      
-      updateFilters();
-      renderHomeworkList();
-    });
-    
-    const $filterOffcanvas = $("#filter-offcanvas");
-    const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
-
-    let startY = 0;
-    let dragging = false;
-
-    $filterOffcanvasHeader.on("pointerdown", ev => {
-      if (ev.pointerType !== "touch") return;
-      startY = ev.clientY ?? 0;
-      dragging = true;
-      $filterOffcanvas.css("transition", "none");
-    });
-    $filterOffcanvasHeader.on("pointermove", ev => {
-      if (!dragging) return;
-      const diff = (ev.clientY ?? 0) - startY;
-      if (diff > 0) {
-        $filterOffcanvas.css("transform", `translateY(${diff}px)`);
-      }
-    });
-    $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
-      if (!dragging) return;
-      dragging = false;
-      const diff = (ev.clientY ?? 0) - startY;
-
-      $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
-      if (diff > 100) {
-        $filterOffcanvas.offcanvas("hide");
-      }
-    });
-
-    res();
+    if (window.innerWidth >= 768) $("#filter-modal").modal("show");
+    else $("#filter-offcanvas").offcanvas("show");
   });
+  appendFilterContent();
+
+  $("#search-toggle").on("change", function () {
+    const checked = $(this).is(":checked");
+    $("#search-homework").toggle(checked);
+    if (checked) $("#search-homework input").trigger("focus");
+    else $("#search-homework").val("").trigger("input");
+  }).prop("checked", false).trigger("change");
+
+  updateFilters(true);
+  $(".filter-reset").on("click", () => {
+    localStorage.setItem("homeworkFilter", "{}");
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  $("#search-homework").on("input", renderHomeworkList);
+
+  async function subjectInputCallback(this: HTMLElement): Promise<void> {
+    const now = new Date();
+
+    const selectedSubjectId = $(this).val()?.toString();
+    const selectedSubjectName = $(this).find("option:selected").text();
+    if (selectedSubjectId === undefined) {
+      return;
+    }
+
+    const nextLessonWithDate = await getNextLessonWithDate(Number.parseInt(selectedSubjectId));
+
+    if (selectedSubjectId === "-1" || nextLessonWithDate === null) { // "Other" or never in timetable
+      $("#manage-homework-visibility-team-select").val("-1").removeClass("is-autocompleted is-suspicious");
+      autocomplete($("#manage-homework-date-submission"), msToInputDate(now.setDate(now.getDate() + 7)));
+      $("#manage-homework-date-submission").removeClass("is-suspicious").find("~ .autocompleted-feedback")
+        .html("Automatisch: Eine Woche");
+      return;
+    }
+
+    $("#manage-homework-date-submission ~ .autocompleted-feedback").html("Automatisch: Die nächste Stunde in <b></b>");
+
+    const $submissionDate = $("#manage-homework-date-submission");
+    if (autocomplete($submissionDate, msToInputDate(nextLessonWithDate.date.getTime()))) {
+      // The user hasn't decided for a specific submission date
+      $submissionDate.find("~ .autocompleted-feedback b").text(selectedSubjectName);
+    }
+    else {
+      $submissionDate.trigger("autocomplete");
+    }
+
+    const teamId = nextLessonWithDate.lesson.teamId;
+    autocomplete($("#manage-homework-visibility-team-select"), teamId, "");
+    $("#manage-homework-visibility-team-select").find("~ .autocompleted-feedback b").text(selectedSubjectName);
+    if (teamId === -1) {
+      $("#manage-homework-visibility-team-select").removeClass("is-autocompleted");
+    }
+  }
+
+  const checkSubmissionAfterAssignment = (): void => {
+    const assignment = getInputValue($("#manage-homework-date-assignment"));
+    const submission = getInputValue($("#manage-homework-date-submission"));
+    if (assignment === "" || submission === "") return;
+    $("#manage-homework-date-submission").toggleClass("is-invalid", new Date(assignment).getTime() > new Date(submission).getTime());
+  };
+
+  async function dateAssignmentInputCallback(this: HTMLElement): Promise<void> {
+    const val = getInputValue($(this));
+    if (val === "") {
+      $(this).removeClass("is-suspicious");
+      return;
+    }
+
+    checkSubmissionAfterAssignment();
+
+    const date = new Date(val);
+    const now = new Date();
+
+    $(this).toggleClass("is-suspicious", date.getTime() > now.getTime() && !isSameDay(date, now));
+  }
+
+  async function dateSubmissionInputCallback(this: HTMLElement): Promise<void> {
+    const val = getInputValue($(this));
+    if (val === "") {
+      $(this).removeClass("is-suspicious is-invalid");
+      return;
+    }
+
+    checkSubmissionAfterAssignment();
+    
+    const date = new Date(val);
+    const now = new Date();
+    if (date.getTime() < now.getTime() && !isSameDay(date, now)) {
+      $(this).addClass("is-suspicious").find("~ .suspicious-feedback")
+        .html("Bist du dir sicher? Dieses Datum liegt in der Vergangenheit!");
+      return;
+    }
+
+    const selectedSubjectId = $("#manage-homework-subject").val()?.toString() ?? "";
+    const selectedSubjectName = $("#manage-homework-subject option:selected").text();
+
+    const nextLessonWithDate = await getNextLessonWithDate(Number.parseInt(selectedSubjectId));
+
+    if (selectedSubjectId !== "-1" && nextLessonWithDate !== null) {
+      if (!nextLessonWithDate.otherWeekDays.includes(new Date(val).getDay() - 1)) {
+        $(this).addClass("is-suspicious").find("~ .suspicious-feedback")
+          .html(`Bist du dir sicher? An diesem Tag gibt es im Fach <b>${escapeHTML(selectedSubjectName)}</b> keinen Unterricht!`);
+        return;
+      }
+    }
+
+    $(this).removeClass("is-suspicious");
+  }
+
+  $("#manage-homework-subject").on("input autocomplete", function () {
+    subjectInputCallback.call(this);
+  });
+  $("#manage-homework-date-assignment").on("input autocomplete", function () {
+    dateAssignmentInputCallback.call(this);
+  });
+  $("#manage-homework-date-submission").on("input autocomplete", function () {
+    dateSubmissionInputCallback.call(this);
+  });
+  $("#manage-homework-visibility-team-select").on("input autocomplete", function () {
+    if (user.permissionLevel >= 1 && $(this).val() !== null) {
+      $("#manage-homework-visibility-team").prop("checked", true);
+    }
+    checkTeamInputForSuspicious.call(this);
+  });
+
+  // On changing any information in the manage homework modal, disable the manage button if any information is empty
+  $(".manage-homework-input").on("input", toggleManageHomeworkDisabled);
+
+  $("#app").on("click", "#homework-feedback-random", prepareRandomHomework);
+
+  $("#show-add-homework-button").on("click", () => {
+    manageHomework("add", {});
+  });
+  
+  // Request editing the homework on clicking its edit icon
+  $("#app").on("click", ".homework-edit", async function () {
+    manageHomework("edit", (await homeworkData()).find(h => h.homeworkId === $(this).data("id")) ?? {});
+  });
+
+  // Pin the homework on clicking its pin icon
+  $("#app").on("click", ".homework-pin", function () {
+    pinHomework($(this).data("id"));
+  });
+  
+  // Clone the homework on clicking its clone icon
+  $("#app").on("click", ".homework-clone", async function () {
+    manageHomework("add", (await homeworkData()).find(h => h.homeworkId === $(this).data("id")) ?? {});
+  });
+
+  // Request deleting the homework on clicking its delete icon
+  $("#app").on("click", ".homework-delete", function () {
+    deleteHomework($(this).data("id"));
+  });
+
+  // Request checking the homework on clicking its checkbox
+  $("#app").on("click", ".homework-check", function () {
+    checkHomework($(this).data("id"));
+  });
+
+  // On changing the filter unchecked option, update the homework list & saved filters
+  $("#filter-status-unchecked").on("change", () => {
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.statusUnchecked = $("#filter-status-unchecked").prop("checked");
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  // On changing the filter checked option, update the homework list & saved filters
+  $("#filter-status-checked").on("change", () => {
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.statusChecked = $("#filter-status-checked").prop("checked");
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  // On clicking the all subjects option, check all and update the homework list
+  $("#filter-subject-all").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.subject ??= {};
+    $(".filter-subject-option").prop("checked", true);
+    $(".filter-subject-option").each(function () {
+      filterData.subject[$(this).data("id")] = true;
+    });
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  // On clicking the none subjects option, uncheck all and update the homework list
+  $("#filter-subject-none").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.subject ??= {};
+    $(".filter-subject-option").prop("checked", false);
+    $(".filter-subject-option").each(function () {
+      filterData.subject[$(this).data("id")] = false;
+    });
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  // If any subject filter gets changed, update the shown homework
+  $("#app").on("change", ".filter-subject-option", function () {
+    renderHomeworkList();
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.subject ??= {};
+    filterData.subject[$(this).data("id")] = $(this).prop("checked");
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    updateFilters();
+  });
+
+  // On changing any filter date option, update the homework list
+  $("#filter-date-from").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+
+    updateFilters();
+    renderHomeworkList();
+  });
+
+  // On changing any filter date option, update the homework list
+  $("#filter-date-until").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    normalDate.setMonth(normalDate.getMonth() + 1);
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("homeworkFilter") ?? "{}") ?? {};
+    filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("homeworkFilter", JSON.stringify(filterData));
+    
+    updateFilters();
+    renderHomeworkList();
+  });
+  
+  const $filterOffcanvas = $("#filter-offcanvas");
+  const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
+
+  let startY = 0;
+  let dragging = false;
+
+  $filterOffcanvasHeader.on("pointerdown", ev => {
+    if (ev.pointerType !== "touch") return;
+    startY = ev.clientY ?? 0;
+    dragging = true;
+    $filterOffcanvas.css("transition", "none");
+  });
+  $filterOffcanvasHeader.on("pointermove", ev => {
+    if (!dragging) return;
+    const diff = (ev.clientY ?? 0) - startY;
+    if (diff > 0) {
+      $filterOffcanvas.css("transform", `translateY(${diff}px)`);
+    }
+  });
+  $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
+    if (!dragging) return;
+    dragging = false;
+    const diff = (ev.clientY ?? 0) - startY;
+
+    $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
+    if (diff > 100) {
+      $filterOffcanvas.offcanvas("hide");
+    }
+  });
+  
+  return Promise.resolve();
 }
 
 let justCheckedHomeworkId: number;
@@ -990,6 +1004,7 @@ let animations: boolean;
 let homeworkFeedbackLastPercentage: null | number;
 let randomHomeworkDeactivated: number[] = [];
 
+(await classMemberData.init()).on("update", onlyThisSite(renderHomeworkList));
 await lessonData.init();
 (await homeworkData.init()).on("update", onlyThisSite(renderHomeworkList));
 (await homeworkCheckedData.init()).on("update", onlyThisSite(renderHomeworkList));

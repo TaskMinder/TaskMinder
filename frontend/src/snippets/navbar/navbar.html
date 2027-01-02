@@ -1,6 +1,6 @@
 <nav class="navbar bg-body-tertiary fixed-top">
   <div class="container-fluid position-relative">
-    <button class="btn btn-semivisible" data-bs-toggle="offcanvas" data-bs-target="#navbar-offcanvas" aria-label="Mehr Links anzeigen">
+    <button class="btn btn-semivisible order-first" data-bs-toggle="offcanvas" data-bs-target="#navbar-offcanvas" aria-label="Mehr Links anzeigen">
       <i class="fas fa-bars" aria-hidden="true"></i>
     </button>
 
@@ -25,6 +25,26 @@
           <a class="nav-link" href="/settings" data-pjax>Einstellungen</a>
         </li>
       </ul>
+    </div>
+
+    <div class="order-first order-lg-0" id="demo-info">
+      <button
+        class="btn btn-semivisible"
+        id="demo-info-button"
+        data-bs-toggle="dropdown"
+        data-bs-auto-close="outside"
+        aria-expanded="false"
+        aria-label="Infos zur Demoklasse"
+      >
+        <i class="fa-solid fa-clock-rotate-left text-primary" aria-hidden="true"></i>
+        <span class="text-primary fw-semibold" id="demo-reset-countdown"></span>
+      </button>
+      <div class="dropdown-menu" id="demo-info-popup">
+        <div class="text-center text-primary fw-bold text-nowrap">Demoklasse</div>
+        <div class="form-text">
+          Änderungen an Hausaufgaben und Ereignissen werden alle 15 Minuten zurückgesetzt. Dateien kannst du hier nur ansehen.
+        </div>
+      </div>
     </div>
 
     <button
@@ -100,6 +120,14 @@
     <a href="/about" data-pjax>Über TaskMinder</a>
     <div class="form-text mb-3">Rechtliche Hinweise & allgemeine Infos</div>
 
+    <i class="fas fa-flag fs-5 text-secondary" aria-hidden="true"></i>
+    <a href="/contact?concern=report" data-pjax>Inhalt melden</a>
+    <div class="form-text mb-3">Problematische Inhalte von Nutzern melden</div>
+
+    <i class="fas fa-lightbulb fs-5 text-secondary" aria-hidden="true"></i>
+    <a href="/contact" data-pjax>Feedback</a>
+    <div class="form-text mb-3">Ideen, Fragen oder Fehler mit uns teilen</div>
+
     <hr class="border-2 mb-0 mt-2" />
     <div class="form-text opacity-75 mt-0 mb-2">Externe Links</div>
 
@@ -166,6 +194,10 @@
             <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
             <span class="d-block">Dieser Nutzername ist nicht möglich. Bitte benutze 4 bis 20 Buchstaben, Zahlen oder Unterstriche.</span>
           </div>
+          <div class="alert alert-danger p-2 d-none align-items-center gap-2 login-register-error-blocked-username">
+            <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
+            <span class="d-block">Dieser Nutzername enthält ein Wort, das er nicht enthalten darf.</span>
+          </div>
           <label for="navbar-login-register-username" class="form-label">Gib deinen Nutzer-/Wunschnamen ein</label>
           <input type="text" class="form-control login-register-username" id="navbar-login-register-username" />
         </div>
@@ -209,7 +241,7 @@
                 Ich bin mindestens 16 Jahre alt oder habe die Einverständnis meiner Erziehungsberechtigten, einen Account zu erstellen. Ich habe die
                 <a href="/about#privacy-policy" target="_blank" data-pjax>Datenschutzerklärung</a>
                 und
-                <a href="/about#terms-of-use" target="_blank" data-pjax>Nutzungsbedingungen</a>
+                <a href="/about#terms-of-service" target="_blank" data-pjax>Nutzungsbedingungen</a>
                 gelesen und akzeptiert.
               </div>
             </label>

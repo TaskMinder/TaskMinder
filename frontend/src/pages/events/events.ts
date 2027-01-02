@@ -16,7 +16,8 @@ import {
   checkTeamInputForSuspicious,
   getInputValue,
   RelativeDirection,
-  showButtonLoading
+  showButtonLoading,
+  classMemberData
 } from "../../global/global.js";
 import { EventData, SingleEventData } from "../../global/types";
 import { richTextToHtml, richTextToPlainText } from "../../snippets/richTextarea/richTextarea.js";
@@ -57,6 +58,7 @@ async function renderEventList(): Promise<void> {
   const newGalleryContent = $("<div></div>");
   const newTableContent = $("<div></div>");
 
+  const currentClassMemberData = await classMemberData();
   const data = await getFilteredData();
 
   for (const event of data) {
@@ -83,6 +85,10 @@ async function renderEventList(): Promise<void> {
     else {
       timeSpan.append(startDate);
     }
+
+    const author = currentClassMemberData.find(m => m.accountId === event.authorAccountId);
+    const lastEditor = currentClassMemberData.find(m => m.accountId === event.lastEditorAccountId);
+
     const variant =  `data-variant="event-${eventTypeId}"`;
     const buttons = `
       <button class="btn btn-sm btn-semivisible event-edit"
@@ -106,20 +112,31 @@ async function renderEventList(): Promise<void> {
             <i class="fas fa-share-from-square opacity-75" ${variant} aria-hidden="true"></i> Teilen
           </button>
           <hr class="dropdown-divider">
+          ${(event.isPersonal || (event.authorAccountId === user.accountId && event.lastEditorAccountId === user.accountId)) ? "" :
+    `<a class="dropdown-item dropdown-item-danger event-report" href="/contact?concern=report&targetType=event&targetId=${eventId}">
+              <i class="fas fa-flag opacity-75" aria-hidden="true"></i> Melden
+            </a>`
+}
           <button class="dropdown-item dropdown-item-danger event-delete" data-id="${eventId}">
             <i class="fas fa-trash opacity-75" aria-hidden="true"></i> Löschen
           </button>
+          <hr class="dropdown-divider">
+          <div class="form-text mx-3 text-nowrap">
+            Erstellt: ${author ? escapeHTML(author.username) : "<i>Unbekannt</i>"}
+            <br>
+            Bearbeitet: ${lastEditor ? escapeHTML(lastEditor.username) : "<i>Unbekannt</i>"}
+          </div>
         </ul>
       </div>`;
     // The template for an event
     const galleryTemplate = $(`
       <div class="col pb-3 px-2">
-        <div class="card h-100 event${event.accountId === null ? "" : " event-private"}" ${variant}>
+        <div class="card h-100 event${event.isPersonal ? " event-private" : ""}" ${variant}>
           <div class="card-body p-2">
             <div class="d-flex justify-content-between">
               <div style="min-width: 0;">
                 <i class="fas fa-thumbtack ${event.isPinned ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true">
-                </i><i class="fas fa-user-lock ${event.accountId ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true"></i>
+                </i><i class="fas fa-user-lock ${event.isPersonal ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true"></i>
                 <span class="fw-bold event-title" ${variant}>${escapeHTML(name)}</span>
                 <br>
                 <span>${timeSpan.html()}</span>
@@ -133,11 +150,11 @@ async function renderEventList(): Promise<void> {
       `);
 
     const tableTemplate = $(`
-      <tr class="event${event.accountId === null ? "" : " event-private"}">
+      <tr class="event${event.isPersonal ? " event-private" : ""}">
         <td class="text-nowrap"><div class="color-display" ${variant}></div></td>
         <td class="text-break">
           <i class="fas fa-thumbtack ${event.isPinned ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true">
-          </i><i class="fas fa-user-lock ${event.accountId ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true"></i>
+          </i><i class="fas fa-user-lock ${event.isPersonal ? "" : "d-none"} opacity-75" ${variant} aria-hidden="true"></i>
           <span class="fw-bold" ${variant}>${escapeHTML(name)}</span>
           <br>
           <span class="badge badge-tertiary rounded-pill border"><i class="far fa-calendar me-1" aria-hidden="true"></i>${timeSpan.html()}</span>
@@ -245,10 +262,12 @@ async function renderTeamList(): Promise<void> {
 function toggleManageEventDisabled(): void {
   const type = $("#manage-event-type").val();
   const name = $("#manage-event-name").val()?.toString().trim();
+  const description = $("#manage-event-description").val()?.toString() ?? "";
   const startDate = $("#manage-event-start-date").val();
 
   $(".manage-event-button").prop("disabled",
     [name, startDate].includes("") ||
+    description?.length > 1024 ||
     type === null ||
     $("#manage-event-end-date").hasClass("is-invalid") ||
     ($("#manage-event-visibility-team").prop("checked") && $("#manage-event-visibility-team-select").val() === null)
@@ -264,7 +283,7 @@ function manageEvent(mode: "add" | "edit", event: Partial<SingleEventData>): voi
   $("#manage-event-start-date").val(msToInputDate(event?.startDate ?? ""));
   $("#manage-event-lesson").val(event?.lesson ?? "");
   $("#manage-event-end-date").val(msToInputDate(event?.endDate ?? ""));
-  const visibility = user.permissionLevel === 0 ? "private" : (event?.accountId ? "private" : (event?.teamId ?? -1) === -1 ? "all" : "team");
+  const visibility = user.permissionLevel === 0 ? "private" : (event?.isPersonal ? "private" : (event?.teamId ?? -1) === -1 ? "all" : "team");
   $("#manage-event-visibility-private").prop("checked", visibility === "private");
   $("#manage-event-visibility-team").prop("checked", visibility === "team");
   $("#manage-event-visibility-all").prop("checked", visibility === "all");
@@ -517,7 +536,7 @@ function toggleShownButtons(): void {
   $("#manage-event-only-private").toggle(user.permissionLevel === 0);
   $("#manage-event-visibility-label, #manage-event-visibility").toggle(user.permissionLevel >= 1);
   $("#show-add-event-button").toggle(user.permissionLevel >= 1 || (user.loggedIn ?? false));
-  $(".event:not(.event-private)").find(".event-edit, .event-pin, .event-delete, .dropdown-divider:has(~ .event-delete)")
+  $(".event:not(.event-private)").find(".event-edit, .event-pin, .event-delete")
     .toggle(user.permissionLevel >= 1);
 }
 
@@ -535,214 +554,212 @@ function toggleView(): void {
   localStorage.setItem("eventView", view);
 }
 
-export async function init(): Promise<void> {
-  return new Promise(res => {
-    function appendFilterContent(): void {
-      $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
-    }
+export function init(): Promise<void> {
+  function appendFilterContent(): void {
+    $("#filter-content").appendTo(`#filter-${window.innerWidth >= 768 ? "modal" : "offcanvas"}-body`);
+  }
 
-    $("#filter-toggle").on("click", function () {
-      appendFilterContent();
-      if (window.innerWidth >= 768) $("#filter-modal").modal("show");
-      else $("#filter-offcanvas").offcanvas("show");
-    });
+  $("#filter-toggle").on("click", function () {
     appendFilterContent();
-
-    $("#search-toggle").on("change", function () {
-      const checked = $(this).is(":checked");
-      $("#search-events").toggle(checked);
-      if (checked) $("#search-events input").trigger("focus");
-      else $("#search-events").val("").trigger("input");
-    }).prop("checked", false).trigger("change");
-
-    view = localStorage.getItem("eventView") as View ?? View.Gallery;
-    toggleView();
-    $("#view-toggle").on("click", () => {
-      view = view === View.Gallery ? View.Table : View.Gallery;
-      toggleView();
-    });
-
-    updateFilters(true);
-    $(".filter-reset").on("click", () => {
-      localStorage.setItem("eventFilter", "{}");
-      updateFilters();
-      renderEventList();
-    });
-
-    $("#search-events").on("input", renderEventList);
-
-    const checkEndDateAfterStartDate = (): void => {
-      const start = getInputValue($("#manage-event-start-date"));
-      const end = getInputValue($("#manage-event-end-date"));
-      if (start === "" || end === "") return;
-      $("#manage-event-end-date").toggleClass("is-invalid", new Date(start).getTime() > new Date(end).getTime());
-    };
-
-    function startDateInputCallback(this: HTMLElement): void {
-      checkEndDateAfterStartDate();
-    }
-
-    function endDateInputCallback(this: HTMLElement): void {
-      const val = getInputValue($(this));
-      if (val === "") {
-        $(this).removeClass("is-suspicious is-invalid");
-        return;
-      }
-
-      checkEndDateAfterStartDate();
-
-      const date = new Date(val);
-      const now = new Date();
-
-      $(this).toggleClass("is-suspicious", date.getTime() < now.getTime() && !isSameDay(date, now));
-    }
-    
-    $("#manage-event-start-date").on("input autocomplete", function () {
-      startDateInputCallback.call(this);
-    });
-    $("#manage-event-end-date").on("input autocomplete", function () {
-      endDateInputCallback.call(this);
-    });
-    $("#manage-event-visibility-team-select").on("input autocomplete", function () {
-      $("#manage-event-visibility-team").prop("checked", true);
-      checkTeamInputForSuspicious.call(this);
-    });
-
-    // On changing any information in the manage event modal, disable the manage button if any information is empty
-    $(".manage-event-input").on("input change", function () {
-      toggleManageEventDisabled();
-      if ($(this).is("#manage-event-end-date")) {
-        $("#manage-event-lesson").val("");
-      }
-      if ($(this).is("#manage-event-lesson")) {
-        $("#manage-event-end-date").val("");
-      }
-    });
-
-    $("#app").on("click", "#show-add-event-button", () => {
-      manageEvent("add", {});
-    });
-
-    // Request editing the event on clicking its edit icon
-    $("#app").on("click", ".event-edit", async function () {
-      manageEvent("edit", (await eventData()).find(e => e.eventId === $(this).data("id")) ?? {});
-    });
-
-    // Pin the event on clicking its pin icon
-    $("#app").on("click", ".event-pin", function () {
-      pinEvent($(this).data("id"));
-    });
-
-    // Share the event on clicking its share icon
-    $("#app").on("click", ".event-share", function () {
-      shareEvent($(this).data("id"));
-    });
-
-    // Clone the event on clicking its clone icon
-    $("#app").on("click", ".event-clone", async function () {
-      manageEvent("add", (await eventData()).find(e => e.eventId === $(this).data("id")) ?? {});
-    });
-
-    // Request deleting the event on clicking its delete icon
-    $("#app").on("click", ".event-delete", function () {
-      deleteEvent($(this).data("id"));
-    });
-
-    // On clicking the all types option, check all and update the event list
-    $("#filter-type-all").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
-      $(".filter-type-option").prop("checked", true);
-      $(".filter-type-option").each(function () {
-        filterData.type[$(this).data("id")] = true;
-      });
-      localStorage.setItem("eventFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderEventList();
-    });
-
-    // On clicking the none types option, uncheck all and update the event list
-    $("#filter-type-none").on("click", () => {
-      const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
-      $(".filter-type-option").prop("checked", false);
-      $(".filter-type-option").each(function () {
-        filterData.type[$(this).data("id")] = false;
-      });
-      localStorage.setItem("eventFilter", JSON.stringify(filterData));
-      updateFilters();
-      renderEventList();
-    });
-
-    // If any type filter gets changed, update the shown events
-    $("#app").on("change", ".filter-type-option", function () {
-      renderEventList();
-      const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
-      filterData.type ??= {};
-      filterData.type[$(this).data("id")] = $(this).prop("checked");
-      localStorage.setItem("eventFilter", JSON.stringify(filterData));
-      updateFilters();
-    });
-
-    // On changing any filter date option, update the event list
-    $("#filter-date-from").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
-      filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("eventFilter", JSON.stringify(filterData));
-
-      updateFilters();
-      renderEventList();
-    });
-
-    // On changing any filter date option, update the event list
-    $("#filter-date-until").on("change", function () {
-      const selectedDate = new Date($(this).val()?.toString() ?? "");
-      const normalDate = new Date();
-      normalDate.setMonth(normalDate.getMonth() + 1);
-      const diff = dateDaysDifference(selectedDate, normalDate);
-
-      const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
-      filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
-      localStorage.setItem("eventFilter", JSON.stringify(filterData));
-      
-      updateFilters();
-      renderEventList();
-    });
-
-    const $filterOffcanvas = $("#filter-offcanvas");
-    const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
-
-    let startY = 0;
-    let dragging = false;
-
-    $filterOffcanvasHeader.on("pointerdown", ev => {
-      if (ev.pointerType !== "touch") return;
-      startY = ev.clientY ?? 0;
-      dragging = true;
-      $filterOffcanvas.css("transition", "none");
-    });
-    $filterOffcanvasHeader.on("pointermove", ev => {
-      if (!dragging) return;
-      const diff = (ev.clientY ?? 0) - startY;
-      if (diff > 0) {
-        $filterOffcanvas.css("transform", `translateY(${diff}px)`);
-      }
-    });
-    $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
-      if (!dragging) return;
-      dragging = false;
-      const diff = (ev.clientY ?? 0) - startY;
-
-      $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
-      if (diff > 100) {
-        $filterOffcanvas.offcanvas("hide");
-      }
-    });
-
-    res();
+    if (window.innerWidth >= 768) $("#filter-modal").modal("show");
+    else $("#filter-offcanvas").offcanvas("show");
   });
+  appendFilterContent();
+
+  $("#search-toggle").on("change", function () {
+    const checked = $(this).is(":checked");
+    $("#search-events").toggle(checked);
+    if (checked) $("#search-events input").trigger("focus");
+    else $("#search-events").val("").trigger("input");
+  }).prop("checked", false).trigger("change");
+
+  view = localStorage.getItem("eventView") as View ?? View.Gallery;
+  toggleView();
+  $("#view-toggle").on("click", () => {
+    view = view === View.Gallery ? View.Table : View.Gallery;
+    toggleView();
+  });
+
+  updateFilters(true);
+  $(".filter-reset").on("click", () => {
+    localStorage.setItem("eventFilter", "{}");
+    updateFilters();
+    renderEventList();
+  });
+
+  $("#search-events").on("input", renderEventList);
+
+  const checkEndDateAfterStartDate = (): void => {
+    const start = getInputValue($("#manage-event-start-date"));
+    const end = getInputValue($("#manage-event-end-date"));
+    if (start === "" || end === "") return;
+    $("#manage-event-end-date").toggleClass("is-invalid", new Date(start).getTime() > new Date(end).getTime());
+  };
+
+  function startDateInputCallback(this: HTMLElement): void {
+    checkEndDateAfterStartDate();
+  }
+
+  function endDateInputCallback(this: HTMLElement): void {
+    const val = getInputValue($(this));
+    if (val === "") {
+      $(this).removeClass("is-suspicious is-invalid");
+      return;
+    }
+
+    checkEndDateAfterStartDate();
+
+    const date = new Date(val);
+    const now = new Date();
+
+    $(this).toggleClass("is-suspicious", date.getTime() < now.getTime() && !isSameDay(date, now));
+  }
+  
+  $("#manage-event-start-date").on("input autocomplete", function () {
+    startDateInputCallback.call(this);
+  });
+  $("#manage-event-end-date").on("input autocomplete", function () {
+    endDateInputCallback.call(this);
+  });
+  $("#manage-event-visibility-team-select").on("input autocomplete", function () {
+    $("#manage-event-visibility-team").prop("checked", true);
+    checkTeamInputForSuspicious.call(this);
+  });
+
+  // On changing any information in the manage event modal, disable the manage button if any information is empty
+  $(".manage-event-input").on("input change", function () {
+    toggleManageEventDisabled();
+    if ($(this).is("#manage-event-end-date")) {
+      $("#manage-event-lesson").val("");
+    }
+    if ($(this).is("#manage-event-lesson")) {
+      $("#manage-event-end-date").val("");
+    }
+  });
+
+  $("#app").on("click", "#show-add-event-button", () => {
+    manageEvent("add", {});
+  });
+
+  // Request editing the event on clicking its edit icon
+  $("#app").on("click", ".event-edit", async function () {
+    manageEvent("edit", (await eventData()).find(e => e.eventId === $(this).data("id")) ?? {});
+  });
+
+  // Pin the event on clicking its pin icon
+  $("#app").on("click", ".event-pin", function () {
+    pinEvent($(this).data("id"));
+  });
+
+  // Share the event on clicking its share icon
+  $("#app").on("click", ".event-share", function () {
+    shareEvent($(this).data("id"));
+  });
+
+  // Clone the event on clicking its clone icon
+  $("#app").on("click", ".event-clone", async function () {
+    manageEvent("add", (await eventData()).find(e => e.eventId === $(this).data("id")) ?? {});
+  });
+
+  // Request deleting the event on clicking its delete icon
+  $("#app").on("click", ".event-delete", function () {
+    deleteEvent($(this).data("id"));
+  });
+
+  // On clicking the all types option, check all and update the event list
+  $("#filter-type-all").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
+    $(".filter-type-option").prop("checked", true);
+    $(".filter-type-option").each(function () {
+      filterData.type[$(this).data("id")] = true;
+    });
+    localStorage.setItem("eventFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderEventList();
+  });
+
+  // On clicking the none types option, uncheck all and update the event list
+  $("#filter-type-none").on("click", () => {
+    const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
+    $(".filter-type-option").prop("checked", false);
+    $(".filter-type-option").each(function () {
+      filterData.type[$(this).data("id")] = false;
+    });
+    localStorage.setItem("eventFilter", JSON.stringify(filterData));
+    updateFilters();
+    renderEventList();
+  });
+
+  // If any type filter gets changed, update the shown events
+  $("#app").on("change", ".filter-type-option", function () {
+    renderEventList();
+    const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
+    filterData.type ??= {};
+    filterData.type[$(this).data("id")] = $(this).prop("checked");
+    localStorage.setItem("eventFilter", JSON.stringify(filterData));
+    updateFilters();
+  });
+
+  // On changing any filter date option, update the event list
+  $("#filter-date-from").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
+    filterData.dateFromOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("eventFilter", JSON.stringify(filterData));
+
+    updateFilters();
+    renderEventList();
+  });
+
+  // On changing any filter date option, update the event list
+  $("#filter-date-until").on("change", function () {
+    const selectedDate = new Date($(this).val()?.toString() ?? "");
+    const normalDate = new Date();
+    normalDate.setMonth(normalDate.getMonth() + 1);
+    const diff = dateDaysDifference(selectedDate, normalDate);
+
+    const filterData = JSON.parse(localStorage.getItem("eventFilter") ?? "{}") ?? {};
+    filterData.dateUntilOffset = Number.isNaN(diff) ? "NaN" : diff;
+    localStorage.setItem("eventFilter", JSON.stringify(filterData));
+    
+    updateFilters();
+    renderEventList();
+  });
+
+  const $filterOffcanvas = $("#filter-offcanvas");
+  const $filterOffcanvasHeader = $("#filter-offcanvas .offcanvas-header");
+
+  let startY = 0;
+  let dragging = false;
+
+  $filterOffcanvasHeader.on("pointerdown", ev => {
+    if (ev.pointerType !== "touch") return;
+    startY = ev.clientY ?? 0;
+    dragging = true;
+    $filterOffcanvas.css("transition", "none");
+  });
+  $filterOffcanvasHeader.on("pointermove", ev => {
+    if (!dragging) return;
+    const diff = (ev.clientY ?? 0) - startY;
+    if (diff > 0) {
+      $filterOffcanvas.css("transform", `translateY(${diff}px)`);
+    }
+  });
+  $filterOffcanvasHeader.on("pointerup pointercancel", ev => {
+    if (!dragging) return;
+    dragging = false;
+    const diff = (ev.clientY ?? 0) - startY;
+
+    $filterOffcanvas.css({transition: "transform 0.3s ease-in-out", transform: ""});
+    if (diff > 100) {
+      $filterOffcanvas.offcanvas("hide");
+    }
+  });
+  
+  return Promise.resolve();
 }
 
 enum View {
@@ -753,6 +770,7 @@ let view: View;
 
 $(globalThis).on("resize", toggleView);
 
+(await classMemberData.init()).on("update", onlyThisSite(renderEventList));
 (await eventData.init()).on("update", onlyThisSite(renderEventList));
 (await eventTypeData.init()).on("update", onlyThisSite(renderEventTypeList));
 (await teamsData.init()).on("update", onlyThisSite(() => {

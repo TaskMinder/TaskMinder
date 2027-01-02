@@ -13,14 +13,24 @@ model Account {
   password      String
   deletedAt     BigInt?
   createdAt     BigInt?
+  bannedAt      BigInt?
+  // part of the statement of reasons
+  banBasis      DecisionBasis?
+  banReason     String?
 
   HomeworkCheck HomeworkCheck[]
   JoinedClass   JoinedClass?
   JoinedTeams   JoinedTeams[]
-  Files         Upload[]
-  // personal (account-scoped) homework and events; null accountId on these models means shared
-  Homework      Homework[]
-  Event         Event[]
+  // authorship of shared and personal items (author of personal item is its owner);
+  // API returns ids, clients name current class members
+  AuthoredHomework   Homework[] @relation("HomeworkAuthor")
+  EditedHomework     Homework[] @relation("HomeworkEditor")
+  AuthoredEvents     Event[]    @relation("EventAuthor")
+  EditedEvents       Event[]    @relation("EventEditor")
+  AuthoredUploads    Upload[]   @relation("UploadAuthor")
+  EditedUploads      Upload[]   @relation("UploadEditor")
+  ReportsAgainst    Report[]   @relation("ReportTarget")
+  ReportsAsEditor    Report[]   @relation("ReportEditor")
 
   // FIXME: account_username_unique_active_key partial index for
   // deletedAt and username; manual migration in: improve_schema 20251121
@@ -40,19 +50,27 @@ model Event {
   endDate     BigInt?
   lesson      String?
   teamId      Int
-  // null = shared (team-scoped) event; set = personal event owned by this account
-  accountId   Int?
+  // false = shared (team-scoped) event; true = personal event, only its author sees it
+  isPersonal  Boolean
   createdAt   BigInt?
+  // account that created it, null after an anonymous create; owner of a personal event,
+  // -> only changes when someone makes shared event personal
+  authorAccountId     Int?
+  // last account that created or edited it; null after an anonymous edit
+  lastEditorAccountId Int?
 
   EventType   EventType @relation(fields: [eventTypeId], references: [eventTypeId], onDelete: Cascade, onUpdate: NoAction)
   Class       Class     @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
-  Account     Account?  @relation(fields: [accountId], references: [accountId], onDelete: Cascade, onUpdate: NoAction)
+  Author      Account?  @relation("EventAuthor", fields: [authorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  LastEditor  Account?  @relation("EventEditor", fields: [lastEditorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([classId])
   @@index([teamId])
   @@index([startDate, classId])
   @@index([classId, isPinned, startDate])
-  @@index([classId, accountId])
+  @@index([classId, isPersonal, authorAccountId])
+  @@index([authorAccountId])
+  @@index([lastEditorAccountId])
   @@map("event")
 }
 
@@ -87,6 +105,9 @@ model Class {
   dsbMobilePassword       String?
   // real name of class to filter in substitution data
   dsbMobileClass          String?
+  // demo class: when its original state was first saved (as DemoItem, may be empty) or its upload dates were last moved;
+  // null for all other classes
+  demoSavedAt             BigInt?
 
   Event                   Event[]
   EventType               EventType[]
@@ -97,6 +118,8 @@ model Class {
   Team                    Team[]
   Files                   Upload[]
   UploadRequest           UploadRequest[]
+  Report                  Report[]
+  DemoItem                DemoItem[]
 
   @@index([isTestClass, createdAt])
   @@map("class")
@@ -111,20 +134,28 @@ model Homework {
   assignmentDate BigInt
   submissionDate BigInt
   teamId         Int
-  // null = shared (team-scoped) homework; set = personal homework owned by this account
-  accountId      Int?
+  // false = shared (team-scoped) homework; true = personal homework, only its author sees it
+  isPersonal     Boolean
   createdAt      BigInt?
+  // account that created it, null after an anonymous create; owner of personal homework,
+  // -> only changes when someone makes shared homework personal
+  authorAccountId     Int?
+  // last account that created or edited it; null after an anonymous edit
+  lastEditorAccountId Int?
 
   HomeworkCheck  HomeworkCheck[]
 
   Class          Class           @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
-  Account        Account?        @relation(fields: [accountId], references: [accountId], onDelete: Cascade, onUpdate: NoAction)
+  Author         Account?        @relation("HomeworkAuthor", fields: [authorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  LastEditor     Account?        @relation("HomeworkEditor", fields: [lastEditorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([classId])
   @@index([teamId])
   @@index([submissionDate, classId])
   @@index([classId, isPinned, submissionDate])
-  @@index([classId, accountId])
+  @@index([classId, isPersonal, authorAccountId])
+  @@index([authorAccountId])
+  @@index([lastEditorAccountId])
   @@map("homework")
 }
 
@@ -251,12 +282,16 @@ model Upload {
   createdAt           BigInt  // When the upload job was created
 
   teamId              Int
-  accountId           Int?
+  // uploader of the current files, changes when files are replaced; null after anonymous upload
+  authorAccountId     Int?
   classId             Int
+  // last account that uploaded or edited it; null after anonymous edit
+  lastEditorAccountId Int?
 
   Files               FileMetadata[]
 
-  Account             Account?   @relation(fields: [accountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  Author              Account?   @relation("UploadAuthor", fields: [authorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  LastEditor          Account?   @relation("UploadEditor", fields: [lastEditorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
   Class               Class      @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([classId])
@@ -264,6 +299,8 @@ model Upload {
   @@index([classId, teamId, createdAt])
   @@index([classId, isPinned(sort: Desc), createdAt(sort: Desc), uploadName, uploadId(sort: Desc)])
   @@index([status, createdAt])
+  @@index([authorAccountId])
+  @@index([lastEditorAccountId])
   @@map("upload")
 }
 
@@ -278,4 +315,111 @@ model UploadRequest {
   @@index([classId])
   @@index([teamId])
   @@map("uploadRequest")
+}
+
+enum ReportTargetType {
+  homework
+  event
+  upload
+  account
+  class
+}
+
+enum ReportCategory {
+  illegal
+  harassment
+  hate
+  sexual
+  spam
+  privacy
+  other
+}
+
+enum ModerationAction {
+  dismiss
+  remove
+  ban
+  remove_and_ban
+  rotate_class_code
+}
+
+// "terms": terms of use no. 3, "illegal": law named in reason (statement of reasons, DSA Art. 17(3)(d), (e))
+enum DecisionBasis {
+  terms
+  illegal
+}
+
+model Report {
+  reportId          Int               @id @default(autoincrement())
+  classId           Int?
+  targetType        ReportTargetType
+  targetId          Int
+  // author at report time (original homework/event author, uploader or reported account)
+  targetAccountId   Int?
+  // last editor at report time; null after anonymous edit
+  editorAccountId   Int?
+  // "account:<id>" or "session:<hash of the session id>", used for dedupe; null once resolved and for classes
+  // FIXME: report_open_reporter_target_key partial unique index (reporterKey, targetType, targetId) for
+  // open reports
+  reporterKey       String?
+  // optional email, encrypted with encryption manager
+  reporterContact   String?
+  category          ReportCategory
+  description       String?
+  // content at report time, never file bytes
+  snapshot          Json
+  action            ModerationAction?
+  // null for dismissed reports
+  decisionBasis     DecisionBasis?
+  decisionReason    String?
+  // null while report is open
+  resolvedAt        BigInt?
+  createdAt         BigInt
+
+  Class             Class?   @relation(fields: [classId], references: [classId], onDelete: SetNull, onUpdate: NoAction)
+  TargetAccount     Account? @relation("ReportTarget", fields: [targetAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+  EditorAccount     Account? @relation("ReportEditor", fields: [editorAccountId], references: [accountId], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([targetType, targetId])
+  @@index([targetAccountId])
+  @@index([editorAccountId])
+  @@index([classId])
+  @@index([resolvedAt])
+  @@map("report")
+}
+
+// reporter mails (DSA Art. 16(4), (5)), deleted once sent
+model MailQueue {
+  mailId          Int     @id @default(autoincrement())
+  // reporter: encrypted with encryption manager
+  // operator: (feedback): plain text
+  recipient       String
+  subject         String
+  text            String
+  nextAttemptAt   BigInt
+  createdAt       BigInt
+
+  @@index([nextAttemptAt])
+  @@map("mailQueue")
+}
+
+enum DemoItemType {
+  homework
+  event
+}
+
+// homework or event of demo class, restored every 15 minutes
+model DemoItem {
+  itemType  DemoItemType
+  // homeworkId or eventId
+  itemId    Int
+  classId   Int
+  data      Json
+  // move on with every week
+  savedAt   BigInt
+
+  Class     Class        @relation(fields: [classId], references: [classId], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([itemType, itemId])
+  @@map("demoItem")
 }

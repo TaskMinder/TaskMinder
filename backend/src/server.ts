@@ -6,12 +6,11 @@ import { fileURLToPath } from "url";
 import cron from "node-cron";
 import express, { Request, Response } from "express";
 import { rateLimit } from "express-rate-limit";
-import session from "express-session";
 import { prisma } from "./config/prisma.js";
 import socketIO from "./config/socket.js";
 import logger from "./config/logger.js";
-import { connectRedis, redisStore } from "./config/redis.js";
-import { sessionTTLSeconds } from "./config/redis.session.js";
+import { connectRedis } from "./config/redis.js";
+import { createSessionMiddlewares } from "./config/session.js";
 import { startMetricsServer } from "./utils/metrics.server.js";
 import {
   cleanupDeletedAccounts,
@@ -19,20 +18,22 @@ import {
   cleanupOldHomework,
   cleanupTestClasses,
   cleanupStuckUploads,
-  migrateEventAndHomeworkDates,
-  migrateUploadMetadataDates
+  cleanupModerationRecords
 } from "./utils/db.cleanup.js";
 import { initializeUploadWorkerServices, startUploadWorker } from "./utils/upload.process.worker.js";
 import { cleanupStaleUploadFiles } from "./utils/upload.cleanup.js";
 import { envConfig } from "./config/env.js";
-import { BigIntreplacer } from "./utils/validate.functions.js";
+import { BigIntreplacer } from "./utils/common.functions.js";
 import { prefetchSubstitutionDataForAllClasses } from "./services/substitution.service.js";
-import checkAccess from "./middleware/access.middleware.js";
+import { sendOpenReportDigest } from "./services/report.service.js";
+import { resetDemoClass } from "./services/demo.service.js";
+import { processMailQueue } from "./utils/mail.queue.js";
+import checkAccess, { isSessionBanned, redirectBanned } from "./middleware/access.middleware.js";
 import { ErrorHandler } from "./middleware/error.middleware.js";
 import { loggerMiddleware } from "./middleware/logger.middleware.js";
 import { metricsMiddleware } from "./middleware/metrics.middleware.js";
 import { CSPMiddleware } from "./middleware/CSP.middleware.js";
-import { csrfProtection, ensureCsrfSessionToken } from "./middleware/csrfProtection.middleware.js";
+import { csrfProtection } from "./middleware/csrfProtection.middleware.js";
 import apiVersionMiddleware, { MAX_VERSION } from "./middleware/version.middleware.js";
 import { authLimiter } from "./routes/account.route.js";
 import accountService from "./services/account.service.js";
@@ -46,11 +47,13 @@ import teams from "./routes/team.route.js";
 import classes from "./routes/class.route.js";
 import uploads from "./routes/upload.route.js";
 import statistics from "./routes/statistics.route.js";
+import reports from "./routes/report.route.js";
+import feedback from "./routes/feedback.route.js";
+import moderation from "./routes/moderation.route.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const sessionSecret = envConfig.sessionSecret;
 const proxyHop = envConfig.proxyHop;
 
 const app = express();
@@ -67,34 +70,35 @@ const globalLimiter = rateLimit({
 });
 app.use(globalLimiter);
 
-const csrfTokenLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  limit: 20,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { status: 429, message: "Too many CSRF token requests, please slow down." }
-});
-
 app.use(CSPMiddleware());
+
+const MODERATION_PATH = /^\/moderation(\/|$)/i;
+// panel API and static files panel page loads
+const MODERATION_HOST_PATH = /^\/(moderation\/api(\/|$)|pages\/moderation\/|global\/|vendor\/|assets\/fonts\/|static\/favicon\.ico$)/i;
+
+// API is at /moderation/api for both
+if (envConfig.nodeEnv !== "DEVELOPMENT") {
+  app.use((req, res, next) => {
+    // by first label -> staging and self-hosted domains need no setting
+    const onModerationHost = req.hostname.toLowerCase().startsWith("moderation.");
+    if (!onModerationHost) {
+      return MODERATION_PATH.test(req.path) ? sendNotFound(req, res) : next();
+    }
+    if (req.path === "/") {
+      return sendModerationPage(req, res);
+    }
+    if (!MODERATION_HOST_PATH.test(req.path)) {
+      return res.sendStatus(404);
+    }
+    next();
+  });
+}
 
 app.use(express.static("frontend/dist"));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-const sessionMiddleware = session({
-  store: redisStore,
-  proxy: envConfig.nodeEnv !== "DEVELOPMENT",
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    sameSite: "lax",
-    maxAge: sessionTTLSeconds * 1000, // 30 days
-    httpOnly: true,
-    secure: envConfig.nodeEnv === "PRODUCTION"
-  },
-  name: "UserLogin"
-});
+const { sessionMiddleware, moderationSessionMiddleware } = createSessionMiddlewares();
 
 app.get("/health", (req, res) => {
   res.status(200).json({ message: "service operational" });
@@ -102,7 +106,7 @@ app.get("/health", (req, res) => {
 
 socketIO.initialize(server, sessionMiddleware);
 
-app.use(sessionMiddleware);
+app.use((req, res, next) => (MODERATION_PATH.test(req.path) ? moderationSessionMiddleware : sessionMiddleware)(req, res, next));
 
 app.get("/bootstrap", authLimiter, async (req, res, next) => {
   try {
@@ -122,18 +126,6 @@ app.get("/bootstrap", authLimiter, async (req, res, next) => {
   }
 });
 
-app.get("/csrf-token", csrfTokenLimiter, (req, res) => {
-  const secFetchSite = req.header("sec-fetch-site");
-  if (secFetchSite && !["same-origin", "same-site", "none"].includes(secFetchSite)) {
-    return res.status(403).json({ message: "Forbidden" });
-  }
-  const csrfToken = ensureCsrfSessionToken(req);
-  res
-    .set("Cache-Control", "no-store, no-cache, must-revalidate, private")
-    .set("Pragma", "no-cache")  // HTTP/1.0 compat
-    .set("Surrogate-Control", "no-store") // CDN layer
-    .json({ csrfToken });
-});
 app.use(csrfProtection);
 app.use(metricsMiddleware);
 app.use(loggerMiddleware);
@@ -143,6 +135,15 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 const pagesPath = path.join(__dirname, "..", "..", "frontend", "dist", "pages");
+
+app.get(["/join", "/main", "/homework", "/events", "/uploads"], redirectBanned);
+
+app.get("/banned", async (req, res) => {
+  if (! await isSessionBanned(req.session)) {
+    return res.redirect(302, "/join");
+  }
+  res.sendFile(path.join(pagesPath, "banned", "banned.html"));
+});
 
 app.get("/join", (req, res) => {
   const action = req.query.action;
@@ -168,7 +169,15 @@ app.get("/about", (req, res) => {
   res.sendFile(path.join(pagesPath, "about", "about.html"));
 });
 
+app.get("/contact", (req, res) => {
+  res.sendFile(path.join(pagesPath, "contact", "contact.html"));
+});
+
 app.use("/stats", statistics);
+
+// Development only route; in production the panel host serves the page at /
+app.get("/moderation", sendModerationPage);
+app.use("/moderation/api", moderation);
 
 // Apply API version check only to API routes
 app.use("/api", apiVersionMiddleware);
@@ -182,6 +191,8 @@ app.use("/api/subjects", subjects);
 app.use("/api/lessons", lessons);
 app.use("/api/classes", classes);
 app.use("/api/uploads", uploads);
+app.use("/api/reports", reports);
+app.use("/api/feedback", feedback);
 
 //
 // Protected routes: Redirect to /join if not logged in
@@ -207,7 +218,15 @@ app.get("/landing", (req, res) => {
   res.redirect(302, "/");
 });
 
-app.use((req, res) => {
+app.use(sendNotFound);
+
+// page loads its data from /moderation/api and shows its login form on 401
+function sendModerationPage(req: Request, res: Response): void {
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" });
+  res.sendFile(path.join(pagesPath, "moderation", "moderation.html"));
+}
+
+function sendNotFound(req: Request, res: Response): void {
   const ext = path.extname(req.path);
 
   switch (ext) {
@@ -221,7 +240,7 @@ app.use((req, res) => {
     res.status(404).sendFile(path.join(pagesPath, "404", "404.html"));
     break;
   }
-});
+}
 
 // Error Handler Middleware (Must be the last app.use)
 app.use(ErrorHandler);
@@ -233,19 +252,18 @@ cron.schedule("0 0 * * *", () => {
   cleanupOldEvents();
   cleanupDeletedAccounts();
   cleanupStaleUploadFiles();
+  cleanupModerationRecords();
 });
 
-// Run demo class script every week (once) - only for demo class
-// This is not relevant if you do not have a demo class set up
-cron.schedule("0 0 * * 0", () => {
-  logger.info("Starting weekly demo class date migration");
-  migrateEventAndHomeworkDates();
-  migrateUploadMetadataDates();
+// Mail the operator every hour about reports of the last hour
+cron.schedule("0 * * * *", () => {
+  void sendOpenReportDigest();
 });
 
-// Run test class deletion every 15mins
+// Run test class deletion and demo class reset every 15mins
 cron.schedule("*/15 * * * *", () => {
   cleanupTestClasses();
+  resetDemoClass();
 });
 
 // Prefetch substitutions every minute during weekday mornings (06:00-08:59)
@@ -255,6 +273,11 @@ cron.schedule("*/1 6-8 * * 1-5", () => {
     logger.error(`Scheduled substitution prefetch failed: ${err}`);
   });
 });
+
+// Send due mails of the mail queue every minute
+setInterval(() => {
+  void processMailQueue();
+}, 60 * 1000);
 
 // Run stuck upload cleanup every 10 minutes
 setInterval(() => {
@@ -275,6 +298,8 @@ const bootstrap = async (): Promise<void> => {
     void startUploadWorker().catch(err => {
       logger.error(`Upload worker failed unexpectedly: ${err}`);
     });
+
+    await resetDemoClass();
 
     server.listen(3000, () => {
       logger.info("Server running at http://localhost:3000");

@@ -68,6 +68,18 @@ async function confirmUnsavedChanges(): Promise<boolean> {
   });
 }
 
+async function fetchSite(url: string): Promise<Response> {
+  const res = await fetch(url);
+  if (res.status === 503) {
+    throw new Error("Unavailable");
+  }
+  return res;
+}
+
+function getLoadedUrl(res: Response, url: string): string {
+  return res.redirected ? res.url : url.split("#")[0];
+}
+
 export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promise<void> {
   if (await unsavedChanges()) {
     const leave = await confirmUnsavedChanges();
@@ -84,16 +96,18 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
     let toasts;
 
     try {
-      const res = await fetch(url);
+      const res = await fetchSite(url);
 
-      if (res.status === 503) {
-        throw new Error("Unavailable");
+      // needs a full load: bootstrap can be from before the login or ban
+      if (new URL(res.url).pathname === "/banned") {
+        document.location.href = res.url;
+        return;
       }
 
       const doc = await res.text();
       app = $(doc).find("#app").html();
       toasts = $(doc).filter(".toast-container").children();
-      resUrl = res.url;
+      resUrl = getLoadedUrl(res, url);
     }
     catch {
       clearInterval(interval);
@@ -136,6 +150,8 @@ export async function replaceSitePJAX(url: string, pushHistory?: boolean): Promi
 const titleMap = {
   404: "Nicht gefunden",
   about: "Über",
+  banned: "Account gesperrt",
+  contact: "Kontakt",
   events: "Ereignisse",
   homework: "Hausaufgaben",
   join: "Beitreten",

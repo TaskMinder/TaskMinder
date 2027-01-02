@@ -864,249 +864,247 @@ function slideCalendar(direction: "l" | "r", transition: string, slideTime: numb
   });
 }
 
-export async function init(): Promise<void> {
-  return new Promise(res => {
-    justCheckedHomeworkId = -1;
-    animations = JSON.parse(localStorage.getItem("animations") ?? "true") as boolean;
-    animationCalendar = JSON.parse(localStorage.getItem("animation-calendar") ?? "null") ?? animations;
+export function init(): Promise<void> {
+  justCheckedHomeworkId = -1;
+  animations = JSON.parse(localStorage.getItem("animations") ?? "true") as boolean;
+  animationCalendar = JSON.parse(localStorage.getItem("animation-calendar") ?? "null") ?? animations;
 
-    $(".calendar-move-button").on("click", function () {
+  $(".calendar-move-button").on("click", function () {
+    // If the calendar is already moving, stop; else set it moving
+    if (calendarMoving) {
+      return;
+    }
+    calendarMoving = true;
+
+    // Save whether the user clicked left or right
+    let direction: "l" | "r";
+    if ($(this).attr("id") === "calendar-r-btn") {
+      direction = "r";
+    }
+    else {
+      direction = "l";
+    }
+
+    if (calendarMode === "week") {
+      if (direction === "r") selectedDate.setDate(selectedDate.getDate() + 7);
+      if (direction === "l") selectedDate.setDate(selectedDate.getDate() - 7);
+    }
+    else {
+      if (direction === "r") selectedDate.setMonth(selectedDate.getMonth() + 1);
+      if (direction === "l") selectedDate.setMonth(selectedDate.getMonth() - 1);
+    }
+
+    slideCalendar(direction, "transform 0.75s ease", 750);
+  });
+
+  $(".calendar-month-year-move-button").on("click", function () {
+    // If the calendar is already moving, stop; else set it moving
+    if (calendarMoving) {
+      return;
+    }
+    calendarMoving = true;
+
+    // Save whether the user clicked left or right
+    let direction;
+    if ($(this).attr("id") === "calendar-month-year-r-btn") {
+      direction = "r";
+    }
+    else {
+      direction = "l";
+    }
+
+    if (calendarMode === "week") {
+      if (direction === "r") selectedDate.setMonth(selectedDate.getMonth() + 1);
+      if (direction === "l") selectedDate.setMonth(selectedDate.getMonth() - 1);
+    }
+    else {
+      if (direction === "r") selectedDate.setFullYear(selectedDate.getFullYear() + 1);
+      if (direction === "l") selectedDate.setFullYear(selectedDate.getFullYear() - 1);
+    }
+    updateCalendarContent("#calendar-old");
+    renameCalendarMonthYear();
+    calendarMoving = false;
+  });
+
+  function swipe(): void {
+    if (Math.abs(swipeXEnd - swipeXStart) > 50) {
       // If the calendar is already moving, stop; else set it moving
       if (calendarMoving) {
         return;
       }
       calendarMoving = true;
 
-      // Save whether the user clicked left or right
+      // Save whether the user swiped left or right
       let direction: "l" | "r";
-      if ($(this).attr("id") === "calendar-r-btn") {
-        direction = "r";
-      }
-      else {
-        direction = "l";
-      }
-
       if (calendarMode === "week") {
-        if (direction === "r") selectedDate.setDate(selectedDate.getDate() + 7);
-        if (direction === "l") selectedDate.setDate(selectedDate.getDate() - 7);
-      }
-      else {
-        if (direction === "r") selectedDate.setMonth(selectedDate.getMonth() + 1);
-        if (direction === "l") selectedDate.setMonth(selectedDate.getMonth() - 1);
-      }
-
-      slideCalendar(direction, "transform 0.75s ease", 750);
-    });
-
-    $(".calendar-month-year-move-button").on("click", function () {
-      // If the calendar is already moving, stop; else set it moving
-      if (calendarMoving) {
-        return;
-      }
-      calendarMoving = true;
-
-      // Save whether the user clicked left or right
-      let direction;
-      if ($(this).attr("id") === "calendar-month-year-r-btn") {
-        direction = "r";
-      }
-      else {
-        direction = "l";
-      }
-
-      if (calendarMode === "week") {
-        if (direction === "r") selectedDate.setMonth(selectedDate.getMonth() + 1);
-        if (direction === "l") selectedDate.setMonth(selectedDate.getMonth() - 1);
-      }
-      else {
-        if (direction === "r") selectedDate.setFullYear(selectedDate.getFullYear() + 1);
-        if (direction === "l") selectedDate.setFullYear(selectedDate.getFullYear() - 1);
-      }
-      updateCalendarContent("#calendar-old");
-      renameCalendarMonthYear();
-      calendarMoving = false;
-    });
-
-    function swipe(): void {
-      if (Math.abs(swipeXEnd - swipeXStart) > 50) {
-        // If the calendar is already moving, stop; else set it moving
-        if (calendarMoving) {
-          return;
-        }
-        calendarMoving = true;
-
-        // Save whether the user swiped left or right
-        let direction: "l" | "r";
-        if (calendarMode === "week") {
-          if (swipeXEnd - swipeXStart < 0) {
-            direction = "r";
-            selectedDate.setDate(selectedDate.getDate() + 7);
-          }
-          else {
-            direction = "l";
-            selectedDate.setDate(selectedDate.getDate() - 7);
-          }
-        }
-        else if (swipeXEnd - swipeXStart < 0) {
+        if (swipeXEnd - swipeXStart < 0) {
           direction = "r";
-          selectedDate.setMonth(selectedDate.getMonth() + 1);
+          selectedDate.setDate(selectedDate.getDate() + 7);
         }
         else {
           direction = "l";
-          selectedDate.setMonth(selectedDate.getMonth() - 1);
+          selectedDate.setDate(selectedDate.getDate() - 7);
         }
-
-        slideCalendar(direction, "transform 0.75s ease", 750);
       }
-    }
-
-    let swipeXStart: number;
-    let swipeXEnd: number;
-    let swipeYStart: number;
-    let swipeYEnd: number;
-    $("#calendar-wrapper").on("touchstart", ev => {
-      swipeXStart = ev.originalEvent?.touches[0].clientX ?? 0;
-      swipeYStart = ev.originalEvent?.touches[0].clientY ?? 0;
-      swipeXEnd = swipeXStart;
-      swipeYEnd = swipeYStart;
-    });
-    $("#calendar-wrapper").on("touchmove", ev => {
-      swipeXEnd = ev.originalEvent?.touches[0].clientX ?? 0;
-      swipeYEnd = ev.originalEvent?.touches[0].clientY ?? 0;
-      if (Math.abs(swipeYEnd - swipeYStart) < Math.abs(swipeXEnd - swipeXStart)) {
-        ev.originalEvent?.preventDefault();
-      }
-    });
-    $("#calendar-wrapper").on("touchend", () => {
-      swipe();
-    });
-
-    $("#calendar-wrapper").on("mousedown", ev => {
-      swipeXStart = ev.originalEvent?.clientX ?? 0;
-      swipeXEnd = swipeXStart;
-    });
-    $("#calendar-wrapper").on("mousemove", ev => {
-      swipeXEnd = ev.originalEvent?.clientX ?? 0;
-    });
-    $("#calendar-wrapper").on("mouseup", () => {
-      swipe();
-    });
-
-    $("#calendar-today-btn").on("click", () => {
-      if (isSameDay(selectedDate, new Date())) {
-        return;
-      }
-      // If the calendar is already moving, stop; else set it moving
-      if (calendarMoving) {
-        return;
-      }
-
-      selectedDate = new Date();
-
-      updateCalendarContent("#calendar-old");
-      renameCalendarMonthYear();
-      renderEventList();
-      renderHomeworkList();
-      renderSubstitutionList();
-      renderTimetable();
-    });
-
-    function updateCalenderMoveButtonAriaLabels(): void {
-      if (calendarMode === "week") {
-        $("#calendar-month-year-l-btn").attr("aria-label", "Vorheriger Monat");
-        $("#calendar-month-year-r-btn").attr("aria-label", "Nächster Monat");
-        $("#calendar-l-btn").attr("aria-label", "Vorherige Woche");
-        $("#calendar-r-btn").attr("aria-label", "Nächste Woche");
+      else if (swipeXEnd - swipeXStart < 0) {
+        direction = "r";
+        selectedDate.setMonth(selectedDate.getMonth() + 1);
       }
       else {
-        $("#calendar-month-year-l-btn").attr("aria-label", "Vorheriges Jahr");
-        $("#calendar-month-year-r-btn").attr("aria-label", "Nächstes Jahr");
-        $("#calendar-l-btn").attr("aria-label", "Vorheriger Monat");
-        $("#calendar-r-btn").attr("aria-label", "Nächster Monat");
+        direction = "l";
+        selectedDate.setMonth(selectedDate.getMonth() - 1);
       }
+
+      slideCalendar(direction, "transform 0.75s ease", 750);
+    }
+  }
+
+  let swipeXStart: number;
+  let swipeXEnd: number;
+  let swipeYStart: number;
+  let swipeYEnd: number;
+  $("#calendar-wrapper").on("touchstart", ev => {
+    swipeXStart = ev.originalEvent?.touches[0].clientX ?? 0;
+    swipeYStart = ev.originalEvent?.touches[0].clientY ?? 0;
+    swipeXEnd = swipeXStart;
+    swipeYEnd = swipeYStart;
+  });
+  $("#calendar-wrapper").on("touchmove", ev => {
+    swipeXEnd = ev.originalEvent?.touches[0].clientX ?? 0;
+    swipeYEnd = ev.originalEvent?.touches[0].clientY ?? 0;
+    if (Math.abs(swipeYEnd - swipeYStart) < Math.abs(swipeXEnd - swipeXStart)) {
+      ev.originalEvent?.preventDefault();
+    }
+  });
+  $("#calendar-wrapper").on("touchend", () => {
+    swipe();
+  });
+
+  $("#calendar-wrapper").on("mousedown", ev => {
+    swipeXStart = ev.originalEvent?.clientX ?? 0;
+    swipeXEnd = swipeXStart;
+  });
+  $("#calendar-wrapper").on("mousemove", ev => {
+    swipeXEnd = ev.originalEvent?.clientX ?? 0;
+  });
+  $("#calendar-wrapper").on("mouseup", () => {
+    swipe();
+  });
+
+  $("#calendar-today-btn").on("click", () => {
+    if (isSameDay(selectedDate, new Date())) {
+      return;
+    }
+    // If the calendar is already moving, stop; else set it moving
+    if (calendarMoving) {
+      return;
     }
 
-    calendarMode = localStorage.getItem("calendarMode") ?? "week";
-    updateCalenderMoveButtonAriaLabels();
-    $(`#calendar-${calendarMode}-btn`).addClass("d-none");
-
-    $("#calendar-month-btn").on("click", () => {
-      selectedNewDay = false;
-      calendarMode = "month";
-      updateCalenderMoveButtonAriaLabels();
-      localStorage.setItem("calendarMode", calendarMode);
-      $("#calendar-week-btn").removeClass("d-none");
-      $("#calendar-month-btn").addClass("d-none");
-      updateCalendarContent("#calendar-old");
-    });
-
-    $("#calendar-week-btn").on("click", () => {
-      selectedNewDay = false;
-      calendarMode = "week";
-      updateCalenderMoveButtonAriaLabels();
-      localStorage.setItem("calendarMode", calendarMode);
-      $("#calendar-month-btn").removeClass("d-none");
-      $("#calendar-week-btn").addClass("d-none");
-      updateCalendarContent("#calendar-old");
-    });
-
-    $("#app").on("click", ".days-overview-day", async function () {
-      selectedNewDay = true;
-      const day = Number.parseInt($(this).data("day"));
-      const newSelectedDate = (await monthDates())[Number.parseInt($(this).data("week"))][day === 0 ? 6 : day - 1];
-      if (isSameDay(selectedDate, newSelectedDate)) {
-        return;
-      }
-      selectedDate = newSelectedDate;
-      $("#calendar-old").find(".days-overview-selected").removeClass("days-overview-selected");
-      $(this).addClass("days-overview-selected");
-      updateCalendarContent("#calendar-old");
-      renameCalendarMonthYear();
-      renderEventList();
-      renderHomeworkList();
-      renderSubstitutionList();
-      renderTimetable();
-    });
-
     selectedDate = new Date();
-    selectedNewDay = false;
 
-    // Save whether the calendar is currently moving (It shouldn't be moved then, as bugs could appear)
-    calendarMoving = false;
-
-    // Set the visible content of the calendar to today's week
     updateCalendarContent("#calendar-old");
-
     renameCalendarMonthYear();
-
-    setInterval(updateTimetableFeedback,  30 * 1000); // Update every 30s
-
-    // Request checking the homework on clicking its checkbox
-    $("#app").on("click", ".homework-check", function () {
-      const homeworkId = $(this).data("id");
-      checkHomework(homeworkId);
-    });
-
-    $("#timetable-mode input").each(function () {
-      $(this).on("click", () => {
-        updateShownTimetable();
-      });
-      $(this).prop("checked", false);
-    });
-
-    $("#timetable-mode-" + (localStorage.getItem("timetableMode") ?? "less")).prop("checked", true);
-
-    $("#substitutions-mode input").each(function () {
-      $(this).on("click", () => {
-        updateSubstitutionsMode();
-      });
-      $(this).prop("checked", false);
-    });
-
-    $("#substitutions-mode-" + (localStorage.getItem("substitutionsMode") ?? "class")).prop("checked", true);
-    
-    res();
+    renderEventList();
+    renderHomeworkList();
+    renderSubstitutionList();
+    renderTimetable();
   });
+
+  function updateCalenderMoveButtonAriaLabels(): void {
+    if (calendarMode === "week") {
+      $("#calendar-month-year-l-btn").attr("aria-label", "Vorheriger Monat");
+      $("#calendar-month-year-r-btn").attr("aria-label", "Nächster Monat");
+      $("#calendar-l-btn").attr("aria-label", "Vorherige Woche");
+      $("#calendar-r-btn").attr("aria-label", "Nächste Woche");
+    }
+    else {
+      $("#calendar-month-year-l-btn").attr("aria-label", "Vorheriges Jahr");
+      $("#calendar-month-year-r-btn").attr("aria-label", "Nächstes Jahr");
+      $("#calendar-l-btn").attr("aria-label", "Vorheriger Monat");
+      $("#calendar-r-btn").attr("aria-label", "Nächster Monat");
+    }
+  }
+
+  calendarMode = localStorage.getItem("calendarMode") ?? "week";
+  updateCalenderMoveButtonAriaLabels();
+  $(`#calendar-${calendarMode}-btn`).addClass("d-none");
+
+  $("#calendar-month-btn").on("click", () => {
+    selectedNewDay = false;
+    calendarMode = "month";
+    updateCalenderMoveButtonAriaLabels();
+    localStorage.setItem("calendarMode", calendarMode);
+    $("#calendar-week-btn").removeClass("d-none");
+    $("#calendar-month-btn").addClass("d-none");
+    updateCalendarContent("#calendar-old");
+  });
+
+  $("#calendar-week-btn").on("click", () => {
+    selectedNewDay = false;
+    calendarMode = "week";
+    updateCalenderMoveButtonAriaLabels();
+    localStorage.setItem("calendarMode", calendarMode);
+    $("#calendar-month-btn").removeClass("d-none");
+    $("#calendar-week-btn").addClass("d-none");
+    updateCalendarContent("#calendar-old");
+  });
+
+  $("#app").on("click", ".days-overview-day", async function () {
+    selectedNewDay = true;
+    const day = Number.parseInt($(this).data("day"));
+    const newSelectedDate = (await monthDates())[Number.parseInt($(this).data("week"))][day === 0 ? 6 : day - 1];
+    if (isSameDay(selectedDate, newSelectedDate)) {
+      return;
+    }
+    selectedDate = newSelectedDate;
+    $("#calendar-old").find(".days-overview-selected").removeClass("days-overview-selected");
+    $(this).addClass("days-overview-selected");
+    updateCalendarContent("#calendar-old");
+    renameCalendarMonthYear();
+    renderEventList();
+    renderHomeworkList();
+    renderSubstitutionList();
+    renderTimetable();
+  });
+
+  selectedDate = new Date();
+  selectedNewDay = false;
+
+  // Save whether the calendar is currently moving (It shouldn't be moved then, as bugs could appear)
+  calendarMoving = false;
+
+  // Set the visible content of the calendar to today's week
+  updateCalendarContent("#calendar-old");
+
+  renameCalendarMonthYear();
+
+  setInterval(updateTimetableFeedback,  30 * 1000); // Update every 30s
+
+  // Request checking the homework on clicking its checkbox
+  $("#app").on("click", ".homework-check", function () {
+    const homeworkId = $(this).data("id");
+    checkHomework(homeworkId);
+  });
+
+  $("#timetable-mode input").each(function () {
+    $(this).on("click", () => {
+      updateShownTimetable();
+    });
+    $(this).prop("checked", false);
+  });
+
+  $("#timetable-mode-" + (localStorage.getItem("timetableMode") ?? "less")).prop("checked", true);
+
+  $("#substitutions-mode input").each(function () {
+    $(this).on("click", () => {
+      updateSubstitutionsMode();
+    });
+    $(this).prop("checked", false);
+  });
+
+  $("#substitutions-mode-" + (localStorage.getItem("substitutionsMode") ?? "class")).prop("checked", true);
+    
+  return Promise.resolve();
 }
 
 let justCheckedHomeworkId: number;

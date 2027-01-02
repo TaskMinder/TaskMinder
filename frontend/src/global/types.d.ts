@@ -29,7 +29,7 @@ type MonthDates = Date[][];
 export type UserEventName = "change";
 export type UserEventCallback = (...args: unknown[]) => void;
 
-type Bootstrap = { version: string, maintenance: boolean, online: boolean }
+type Bootstrap = { version: string, maintenance: boolean, online: boolean, ban?: { statement: string } | null }
 
 // Data Accessors
 type DataAccessorEventName = "update" | "change";
@@ -57,7 +57,7 @@ type ClassInfo = {
   className: string;
   isTestClass: boolean;
   createdAt: string;
-  defaultPermission: number;
+  defaultPermissionLevel: number;
 }
 
 // Class Members
@@ -79,7 +79,9 @@ type SingleEventData = {
   lesson: string | null;
   teamId: number;
   isPinned: boolean;
-  accountId: number | null;
+  isPersonal: boolean;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
 };
 type EventData = SingleEventData[];
 
@@ -99,7 +101,9 @@ type SingleHomeworkData = {
   submissionDate: string;
   teamId: number;
   isPinned: boolean;
-  accountId: number | null;
+  isPersonal: boolean;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
 };
 type HomeworkData = SingleHomeworkData[];
 
@@ -128,7 +132,7 @@ type SubjectData = {
   subjectNameLong: string;
   subjectNameShort: string;
   subjectNameSubstitution: string[] | null;
-  teacherGender: "d" | "w" | "m";
+  teacherGender: "d" | "f" | "m";
   teacherNameLong: string;
   teacherNameShort: string;
   teacherNameSubstitution: string[] | null;
@@ -210,7 +214,8 @@ type SingleUploadData = {
   teamId: number;
   status: string;
   errorReason: string | null;
-  accountName: string | null;
+  authorAccountId: number | null;
+  lastEditorAccountId: number | null;
   filesCount: number;
   createdAt: string;
   isPinned: boolean;

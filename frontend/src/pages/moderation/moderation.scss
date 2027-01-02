@@ -1,0 +1,163 @@
+// The moderation panel is a standalone page, not the app shell:
+// global.scss lets #app-scroll scroll inside a fixed-height body, here the document scrolls.
+body {
+  overflow: auto;
+}
+
+#app-scroll {
+  height: auto;
+  overflow: visible;
+  padding-bottom: 2rem;
+}
+
+// before moderation.js has set the theme
+@media (prefers-color-scheme: dark) {
+  html {
+    background: #212529;
+  }
+}
+
+// `hidden` must win over the display classes, e.g. the login view's d-block
+[hidden] {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  #open-report-form {
+    width: auto;
+    max-width: 17rem;
+  }
+}
+
+body[aria-busy="true"] #reload-button i {
+  animation: 0.75s linear infinite spinner-border;
+}
+
+// avoids flashing on page load: hidden until first view, spinner only after 0.5s
+body:has(#loading-view:not([hidden])) {
+  visibility: hidden;
+
+  [data-bs-theme] > & {
+    animation: reveal 0s 0.5s forwards;
+  }
+}
+
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+.description-cell {
+  max-width: 20rem;
+}
+
+@media (max-width: 767.98px) {
+  .nav-tabs .nav-link {
+    padding-inline: 0.5rem;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .moderation-table {
+    &, tbody {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.75rem;
+      padding: 0.75rem 0.25rem;
+      border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    td {
+      padding: 0;
+      border: 0;
+
+      &:empty {
+        display: none;
+      }
+
+      &[data-label]::before {
+        content: attr(data-label) " ";
+      }
+    }
+
+    .description-cell {
+      flex-basis: 100%;
+      max-width: 100%;
+      color: var(--bs-secondary-color);
+    }
+  }
+}
+
+.report-description, .report-facts dd {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.report-facts {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) 1fr;
+  gap: 0.375rem 1rem;
+  margin-bottom: 0;
+
+  dt {
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+  }
+
+  dd {
+    margin-bottom: 0;
+  }
+}
+
+.report-content {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.action-option {
+  display: grid;
+  grid-template-columns: auto 1.25rem 1fr;
+  align-items: center;
+  column-gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  cursor: pointer;
+
+  .form-check-input {
+    margin: 0;
+
+    &:checked {
+      background-color: rgb(var(--action-rgb));
+      border-color: rgb(var(--action-rgb));
+    }
+  }
+
+  .form-text {
+    display: none;
+    grid-column: 3;
+  }
+
+  &:hover {
+    background-color: var(--bs-tertiary-bg);
+  }
+
+  &:has(:checked) {
+    border-color: rgb(var(--action-rgb));
+    background-color: rgba(var(--action-rgb), 0.1);
+
+    .form-text {
+      display: block;
+    }
+  }
+}

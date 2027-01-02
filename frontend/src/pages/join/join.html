@@ -65,7 +65,7 @@
                     beizutreten. Ich habe die
                     <a href="/about#privacy-policy" target="_blank" data-pjax>Datenschutzerklärung</a>
                     und
-                    <a href="/about#terms-of-use" target="_blank" data-pjax>Nutzungsbedingungen</a>
+                    <a href="/about#terms-of-service" target="_blank" data-pjax>Nutzungsbedingungen</a>
                     gelesen und akzeptiert.
                   </div>
                 </label>
@@ -118,6 +118,10 @@
                 <div class="alert alert-danger p-2 d-none align-items-center gap-2 login-register-error-invalid-username">
                   <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
                   <span class="d-block">Dieser Nutzername ist nicht möglich. Bitte benutze 4 bis 20 Buchstaben, Zahlen oder Unterstriche.</span>
+                </div>
+                <div class="alert alert-danger p-2 d-none align-items-center gap-2 login-register-error-blocked-username">
+                  <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
+                  <span class="d-block">Dieser Nutzername enthält ein Wort, das er nicht enthalten darf.</span>
                 </div>
                 <label for="panel-login-register-username" class="form-label">Gib deinen Nutzer-/Wunschnamen ein</label>
                 <input type="text" class="form-control login-register-username" id="panel-login-register-username" />
@@ -177,7 +181,7 @@
                       die
                       <a href="/about#privacy-policy" target="_blank" data-pjax>Datenschutzerklärung</a>
                       und
-                      <a href="/about#terms-of-use" target="_blank" data-pjax>Nutzungsbedingungen</a>
+                      <a href="/about#terms-of-service" target="_blank" data-pjax>Nutzungsbedingungen</a>
                       gelesen und akzeptiert.
                     </div>
                   </label>
@@ -232,7 +236,7 @@
               </div>
               <div class="mb-3">
                 <label class="form-label" for="create-class-name">Gib einen Namen für deine Klasse an</label>
-                <input type="text" class="form-control" id="create-class-name" placeholder="z.B. 10d" />
+                <input type="text" class="form-control" id="create-class-name" placeholder="z.B. 10d" maxlength="256" />
                 <div class="invalid-feedback">Der Klassenname darf nicht leer sein!</div>
                 <div class="form-text">Das ist nur ein Anzeigename, du kannst ihn jederzeit ändern und er muss nicht eindeutig sein.</div>
               </div>

@@ -33,8 +33,9 @@ Go to your domain registrar’s DNS management page (e.g., Namecheap, GoDaddy, C
 | A        | @        | `203.0.113.42` | Automatic / 3600 |
 | A        | www      | `203.0.113.42` | Automatic / 3600 |
 | A        | app      | `203.0.113.42` | Automatic / 3600 |
+| A        | moderation | `203.0.113.42` | Automatic / 3600 |
 
-> This assumes you're using `example.com` and want `www.example.com` to also work.
+> This assumes you're using `example.com` and want `www.example.com` to also work. `moderation.example.com` is the moderation panel; it runs in the app container, but on its own host so that the application can never reach a moderator's panel session. Keep the name `moderation`: the app recognizes the panel host by it.
 
 We also use a subdomain for monitoring (`monitoring.example.com`) and a subdomain for a status page.
 
@@ -127,7 +128,7 @@ cd TaskMinder
 
 ## 4. Configure NGINX
 
-NGINX terminates TLS and routes the four hostnames to their containers. It does not serve static files or set cache rules and security headers, as the containers already do that themselves.
+NGINX terminates TLS and routes the five hostnames to their containers. It does not serve static files or set cache rules and security headers, as the containers already do that themselves.
 
 The repository contains `nginx.config.template` instead of a finished config. You render it with your own hostnames, as shown below.
 
@@ -142,7 +143,7 @@ sudo apt install -y certbot python3-certbot-nginx
 Run Certbot to obtain SSL certificates (replace `example.com` and subdomains with your actual domains):
 
 ```bash
-sudo certbot -d example.com -d app.example.com -d www.example.com -d monitoring.example.com
+sudo certbot -d example.com -d app.example.com -d www.example.com -d moderation.example.com -d monitoring.example.com
 ```
 
 Certbot will automatically update the configuration file at `/etc/nginx/sites-available/default`. Delete this file, as you’ll be using your custom config instead. Also, delete the symlink: `sudo rm /etc/nginx/sites-enabled/default`
@@ -190,9 +191,10 @@ sudo cp /opt/TaskMinder/nginx.proxy-headers.conf /etc/nginx/taskminder-proxy.con
 LANDING_HOST=example.com \
 WWW_HOST=www.example.com \
 APP_HOST=app.example.com \
+MODERATION_HOST=moderation.example.com \
 MONITORING_HOST=monitoring.example.com \
 TLS_INCLUDE=/etc/nginx/taskminder-tls.conf \
-envsubst '${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MONITORING_HOST} ${TLS_INCLUDE}' \
+envsubst '${LANDING_HOST} ${WWW_HOST} ${APP_HOST} ${MODERATION_HOST} ${MONITORING_HOST} ${TLS_INCLUDE}' \
   < /opt/TaskMinder/nginx.config.template \
   | sudo tee /etc/nginx/sites-available/taskminder > /dev/null
 
@@ -339,6 +341,8 @@ Before starting the application, create the following text files inside the `doc
 | `encryption_key_secondary.txt` | Rotation key for server-side encryption, generated with `openssl rand -base64 32`                              |
 | `encryption_key_lookup.txt`    | Lookup key for hashes for server-side encryption, generated with `openssl rand -base64 32`                     |
 | `proxy_hop.txt`                | Proxy hop count for additional reverse proxies that are configured by the server provider. Add 1 to account for the NGINX config.|
+| `brevo_api_key.txt`            | API key of [Brevo](https://www.brevo.com) for the moderation and feedback mails (sender domain must be authenticated in Brevo). |
+| `moderation_password.txt`      | Password of the moderation panel at `https://moderation.example.com`, generated with `openssl rand -base64 32` (at least 24 characters, else the server does not start) |
 
 ---
 
@@ -371,6 +375,7 @@ Your TaskMinder server should now be running at:
 - **[https://example.com](https://example.com)**
 - **[https://app.example.com](https://app.example.com)**
 - **[https://www.example.com](https://www.example.com)**
+- **[https://moderation.example.com](https://moderation.example.com)**
 - **[https://monitoring.example.com](https://monitoring.example.com)**
 
 ---
@@ -382,7 +387,26 @@ Your TaskMinder server should now be running at:
 
 ---
 
-## 11. Subsequent Updates
+## 11. Demo Class (optional)
+
+The class with the class code `demo` is the demo class, its name does not matter. Every 15 minutes and at every start of the app, its homework and events are restored as its **admins** left them:
+
+- Admins (e.g. an account `demoAdmin`) enter content in the app as in any other class. What they add, edit, pin or delete stays; changes of everyone else are undone. Editing or pinning an item a visitor added or changed keeps it as it is shown.
+- Dates move on by one week every Sunday.
+- Homework is unchecked again for all accounts, also for admins.
+- The account `demo` gets the joined teams of the admin who is in the class the longest.
+- Files can only be changed by admins. Subjects, teams, event types and timetable are not reset, so nobody but admins should be Manager:in.
+- Password, username and class of the account `demo` cannot be changed, and it cannot be deleted or banned.
+
+The first reset after the update saves the class as it is at that moment. Only after that, let visitors edit in Einstellungen → Klasse:
+
+1. Check the log of the app for `Saved ... homework and events as original state of demo class`.
+2. As the admin who is in the class the longest, check your joined teams, the account `demo` gets the same. You were added to those `demo` was in before.
+3. Set the account `demo` and "Standardrolle für alle Nutzer" (also used for visitors without account) to Bearbeiter:in.
+
+---
+
+## 12. Subsequent Updates
 
 This guide covers minor version upgrades.
 For **major version upgrades**, please refer to the relevant migration guides to check for any breaking changes.
@@ -406,15 +430,22 @@ touch /etc/nginx/maintenance.flag
    git pull origin main
    ```
 
-3. Rebuild and restart the Docker containers. The project page image is rebuilt too, as it comes from the same frontend build:
+3. Pull the latest versions of the prebuilt images (PostgreSQL, Redis, Prometheus, Loki, Alloy, Grafana). Floating tags such as `postgres:18` and `redis:8` otherwise stay on the version cached on the server:
 
    ```bash
-   docker compose up -d --build
+   docker compose pull
+   ```
+
+4. Rebuild and restart the Docker containers. The project page image is rebuilt too, as it comes from the same frontend build. `--pull` also fetches the latest Bun and NGINX base images:
+
+   ```bash
+   docker compose build --pull
+   docker compose up -d
    ```
 
    If the frontend changed, the project page image changes with it and Compose recreates that container as well. The project page is therefore unreachable for the second or two the new container needs to start, and NGINX serves `maintenance.html` for that window rather than a `502`. Only the application is covered by the maintenance flag; the project page relies on this fallback.
 
-4. Disable maintenance mode:
+5. Disable maintenance mode:
 
    ```bash
    rm /etc/nginx/maintenance.flag

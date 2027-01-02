@@ -6,7 +6,9 @@ import path from "path";
 import { FINAL_UPLOADS_DIR } from "../config/upload.js";
 import { invalidateCache } from "../config/redis.js";
 import socketIO from "../config/socket.js";
-import { encryptionManager } from "./encryption.manager.js";
+
+// resolved reports are kept for appeals
+const RESOLVED_REPORT_RETENTION_MONTHS = 6;
 
 /**
  * Deletes class records that are older than 1 day and are TEST CLASSES
@@ -105,19 +107,47 @@ export async function cleanupDeletedAccounts(): Promise<void> {
       }
     });
 
-    // Delete the records
-    const deleted = await prisma.account.deleteMany({
-      where: {
-        deletedAt: {
-          lt: thirtyDaysAgo
+    // personal homework and events first: deleting account only sets author
+    // to null, which DB check refuses for personal items
+    const deletedAuthor = { Author: { is: { deletedAt: { lt: thirtyDaysAgo } } } };
+    const [, , deleted] = await prisma.$transaction([
+      prisma.homework.deleteMany({ where: { isPersonal: true, ...deletedAuthor } }),
+      prisma.event.deleteMany({ where: { isPersonal: true, ...deletedAuthor } }),
+      prisma.account.deleteMany({
+        where: {
+          deletedAt: {
+            lt: thirtyDaysAgo
+          }
         }
-      }
-    });
+      })
+    ]);
 
     logger.info(`Deleted accounts cleanup completed: ${deleted.count} records deleted out of ${count} found (30d)`);
   }
   catch (error) {
     logger.error(`Error during deleted account cleanup: ${error}`);
+  }
+}
+
+// open reports are kept until decided
+export async function cleanupModerationRecords(): Promise<void> {
+  try {
+    const cutoffDate = new Date();
+    cutoffDate.setMonth(cutoffDate.getMonth() - RESOLVED_REPORT_RETENTION_MONTHS);
+    const cutoff = cutoffDate.getTime();
+
+    const deletedReports = await prisma.report.deleteMany({
+      where: {
+        resolvedAt: {
+          lt: cutoff
+        }
+      }
+    });
+
+    logger.info(`Moderation cleanup completed: ${deletedReports.count} reports deleted`);
+  }
+  catch (error) {
+    logger.error(`Error during moderation cleanup: ${error}`);
   }
 }
 
@@ -294,130 +324,5 @@ export async function cleanupStuckUploads(): Promise<void> {
   }
   catch (error) {
     logger.error(`Error during stuck upload cleanup: ${error}`);
-  }
-}
-
-
-/*
-// DEMO CLASS MIGRATIONS
-// The following functions are only invoked if a demo class is available (className = "Demo", classCode = "demo").
-*/
-
-/*
-  * Moves upload metadata 1 week further along for demo class
-*/
-export async function migrateUploadMetadataDates(): Promise<void> {
-  try {
-    const oneWeekInMs = 7 * 24 * 60 * 60 * 1000;
-
-    const demoCodeCandidates = ["demo", "Demo"].map(code =>
-      encryptionManager.hash(code)
-    );
-    const demoClass = await prisma.class.findFirst({
-      where: {
-        OR: [
-          { className: { equals: "Demo", mode: "insensitive" } },
-          { classCodeHash: { in: demoCodeCandidates } },
-          { classCode: { equals: "demo", mode: "insensitive" } }
-        ]
-      }
-    });
-
-    if (!demoClass) {
-      logger.info("Demo class not found. Migration of dates for upload metadata not needed.");
-      return;
-    }
-
-    const migratedUploadMetadata = await prisma.upload.updateMany({
-      where: {
-        classId: demoClass.classId
-      },
-      data: {
-        createdAt: {
-          increment: oneWeekInMs
-        }
-      }
-    });
-
-    // invalidate upload metadata cache of demo class
-    await invalidateCache(CACHE_KEY_PREFIXES.UPLOADMETADATA, demoClass.classId.toString());
-    logger.info(
-      `Migrated dates of ${migratedUploadMetadata.count} upload metadata entries for demo class. (1 week)`
-    );
-  }
-  catch (error) {
-    logger.error(`Error during upload metadata migration: ${error}`);
-  }
-}
-
-/*
-  * Moves events and homework 1 week further along for demo class
-*/
-export async function migrateEventAndHomeworkDates(): Promise<void> {
-  try {
-    const oneWeekInMs = 7 * 24 * 60 * 60 * 1000;
-
-    const demoCodeCandidates = ["demo", "Demo"].map(code =>
-      encryptionManager.hash(code)
-    );
-    const demoClass = await prisma.class.findFirst({
-      where: {
-        OR: [
-          { className: { equals: "Demo", mode: "insensitive" } },
-          { classCodeHash: { in: demoCodeCandidates } },
-          { classCode: { equals: "demo", mode: "insensitive" } }
-        ]
-      }
-    });
-
-    if (!demoClass) {
-      logger.info("Demo class not found. Migration of dates for homework and events not needed.");
-      return;
-    }
-
-    const [, migratedEvents, migratedHomework] = await prisma.$transaction([
-      // Events:
-      // case 1: startDate given, endDate null -> this event is all day
-      // only move startDate one week along
-      // case 2: startDate and endDAte are given -> event spans across multiple days
-      // move startDate AND endDate along
-      prisma.$executeRaw`
-        UPDATE "event"
-        SET
-          "startDate" = "startDate" + ${oneWeekInMs},
-          "endDate" = CASE
-                        WHEN "endDate" IS NOT NULL THEN "endDate" + ${oneWeekInMs}
-                        ELSE NULL
-                      END
-        WHERE "classId" = ${demoClass.classId}
-      `,
-
-      prisma.event.findMany({
-        where: { classId: demoClass.classId }
-      }),
-
-      prisma.homework.updateMany({
-        where: {
-          classId: demoClass.classId
-        },
-        data: {
-          assignmentDate: {
-            increment: oneWeekInMs
-          },
-          submissionDate: {
-            increment: oneWeekInMs
-          }
-        }
-      })
-    ]);
-    // invalidate homework and event cache of demo class
-    await invalidateCache(CACHE_KEY_PREFIXES.EVENT, demoClass.classId.toString());
-    await invalidateCache(CACHE_KEY_PREFIXES.HOMEWORK, demoClass.classId.toString());
-    logger.info(
-      `Migrated dates of ${migratedEvents.length} events and ${migratedHomework.count} homework entries for demo class. (1 week)`
-    );
-  }
-  catch (error) {
-    logger.error(`Error during event and homework migration: ${error}`);
   }
 }

@@ -146,6 +146,10 @@
                   <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
                   <span class="d-block me-1">Dieser Nutzername ist nicht möglich. Bitte benutze 4 bis 20 Buchstaben, Zahlen oder Unterstriche.</span>
                 </div>
+                <div class="alert alert-danger p-2 d-none align-items-center gap-2 w-fit-content d-flex" id="change-username-blocked-username">
+                  <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
+                  <span class="d-block me-1">Dieser Nutzername enthält ein Wort, das er nicht enthalten darf.</span>
+                </div>
                 <div class="alert alert-danger p-2 d-none align-items-center gap-2 w-fit-content d-flex" id="change-username-taken-username">
                   <i class="fa-solid fa-circle-exclamation mx-1" aria-hidden="true"></i>
                   <span class="d-block me-1">Dieser Nutzername ist schon vergeben. Bitte wähle einen anderen.</span>
@@ -324,11 +328,14 @@
                   <i class="fa-solid fa-pencil" aria-hidden="true"></i>
                   Umbenennen
                 </button>
+                <a class="btn btn-tertiary fw-bold ms-2" id="report-class-button">
+                  <i class="fa-solid fa-flag" aria-hidden="true"></i>
+                </a>
               </h3>
 
               <div class="mb-2" id="change-class-name">
                 <div class="mb-2">
-                  <input class="form-control w-fit-content" type="text" placeholder="Der neue Name" id="change-class-name-new-class-name" />
+                  <input class="form-control w-fit-content" type="text" placeholder="Der neue Name" id="change-class-name-new-class-name" maxlength="256" />
                   <div class="invalid-feedback">Der Klassenname darf nicht leer sein!</div>
                 </div>
                 <button class="btn btn-secondary fw-bold" id="change-class-name-cancel">
@@ -446,7 +453,7 @@
                       <div class="d-flex flex-column flex-lg-row align-items-lg-center flex-grow-1">
                         <div class="d-flex gap-2 w-100 w-md-50 pe-3 pe-md-1">
                           <div class="class-member-name d-flex align-items-center gap-1 flex-grow-1"></div>
-                          <label class="d-flex align-items-center gap-1">
+                          <label class="ds-flex align-items-center gap-1">
                             Rolle
                             <select class="form-select form-select-sm class-member-role-input" data-id disabled>
                               <option value="0">Mitglied</option>
@@ -470,7 +477,10 @@
                           <div class="text-danger fw-bold class-member-kicked" data-id>Entfernt</div>
                         </div>
                       </div>
-                      <div>
+                      <div class="d-flex gap-2">
+                        <a class="btn btn-sm btn-sm-square btn-semivisible class-member-report" aria-label="Melden">
+                          <i class="fas fa-flag opacity-75" aria-hidden="true"></i>
+                        </a>
                         <button
                           class="btn btn-sm btn-sm-square btn-danger float-end class-member-kick"
                           data-id
@@ -563,8 +573,8 @@
                         <div class="d-flex flex-column flex-sm-row gap-2">
                           <label>
                             Name
-                            <input class="form-control form-control-sm d-inline w-fit-content team-name-input" type="text" data-id disabled />
-                            <div class="invalid-feedback">Teamnamen dürfen nicht leer sein!</div>
+                            <input class="form-control form-control-sm d-inline w-fit-content team-name-input" type="text" data-id disabled maxlength="256" />
+                            <div class="invalid-feedback"></div>
                           </label>
                         </div>
                         <div class="team-changes mt-2 mt-lg-0 ms-lg-2" data-id>
@@ -626,7 +636,13 @@
                         <div class="d-flex flex-column flex-sm-row gap-2">
                           <label>
                             Name
-                            <input class="form-control form-control-sm d-inline w-fit-content event-type-name-input" type="text" data-id disabled />
+                            <input
+                              class="form-control form-control-sm d-inline w-fit-content event-type-name-input"
+                              type="text"
+                              maxlength="256"
+                              data-id
+                              disabled
+                            />
                             <div class="invalid-feedback">Der Name darf nicht leer sein!</div>
                           </label>
                           <div class="d-flex align-items-center gap-2">
@@ -735,11 +751,11 @@
                             <b>Fach</b>
                             <label class="d-flex align-items-center gap-1 flex-grow-1 justify-content-between flex-wrap">
                               Name
-                              <datalist-input
+                              <datalist-input data-id disabled maxlength="256"
                                 class="form-control-sm d-inline subject-name-long-input w-50 w-lg-fit-content flex-grow-lg-1"
                                 options="Altgriechisch, Biologie, Chemie, Deutsch, Englisch, Ethik, Evangelisch, Französisch, Geographie, Geschichte,
                                 Informatik, Italienisch, Katholisch, Kunst, Latein, Mathe, Musik, Natur und Technik, Physik, Politik und Gesellschaft,
-                                Psychologie Spanisch, Sport, Sport (m), Sport (w), Wirtschaft und Recht"
+                                Psychologie, Spanisch, Sport, Sport (m), Sport (w), Wirtschaft und Recht"
                               ></datalist-input>
 
                               <div class="invalid-feedback">Der Name darf nicht leer sein!</div>
@@ -751,6 +767,7 @@
                                 type="text"
                                 data-id
                                 disabled
+                                maxlength="256"
                               />
                             </label>
                           </div>
@@ -760,7 +777,7 @@
                               Anrede
                               <select class="form-select form-select-sm subject-teacher-gender-input w-50 w-lg-100" data-id disabled>
                                 <option value="d">Keine</option>
-                                <option value="w">Frau</option>
+                                <option value="f">Frau</option>
                                 <option value="m">Herr</option>
                               </select>
                             </label>
@@ -771,6 +788,7 @@
                                 type="text"
                                 data-id
                                 disabled
+                                maxlength="256"
                               />
                               <div class="invalid-feedback">Der Name darf nicht leer sein!</div>
                             </label>
@@ -781,6 +799,7 @@
                                 type="text"
                                 data-id
                                 disabled
+                                maxlength="256"
                               />
                             </label>
                           </div>
@@ -952,14 +971,15 @@
                           </button>
                         </div>
                       </div>
-                      <label class="d-flex align-items-center gap-1 justify-content-between">
+                      <label class="d-flex align-items-center gap-1 justify-content-between flex-wrap">
                         Von
                         <input class="lesson-time lesson-start-time form-control form-control-sm w-75" type="time" />
+                        <div class="invalid-feedback">Die Stunde muss eine Startzeit haben!</div>
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between flex-wrap">
                         Bis
                         <input class="lesson-time lesson-end-time form-control form-control-sm w-75" type="time" />
-                        <div class="invalid-feedback">Die Endzeit muss nach der Startzeit liegen!</div>
+                        <div class="invalid-feedback"></div>
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between">
                         Fach
@@ -967,7 +987,7 @@
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between">
                         Raum
-                        <input class="lesson-room form-control form-control-sm w-75" type="text" placeholder="Raum" />
+                        <input class="lesson-room form-control form-control-sm w-75" type="text" placeholder="Raum" maxlength="256" />
                       </label>
                       <label class="d-flex align-items-center gap-1 justify-content-between">
                         Team

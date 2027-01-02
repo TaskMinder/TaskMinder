@@ -76,6 +76,7 @@ export function resetLoginRegister(): void {
   $(".register-button").addClass("d-none").prop("disabled", true);
 
   $(".login-register-error-invalid-username").addClass("d-none").removeClass("d-flex");
+  $(".login-register-error-blocked-username").addClass("d-none").removeClass("d-flex");
 
   $(".login-error-invalid-password").addClass("d-none").removeClass("d-flex");
 
@@ -139,6 +140,7 @@ export async function init(): Promise<void> {
       $(".login-register-next-button").prop("disabled", false);
       $(".login-register-error-invalid-username").addClass("d-none").removeClass("d-flex");
     }
+    $(".login-register-error-blocked-username").addClass("d-none").removeClass("d-flex");
   });
 
   $(".login-register-username").off("change").on("change", function () {
@@ -229,26 +231,53 @@ export async function init(): Promise<void> {
   });
 
   $(".login-register-next-button").off("click").on("click", async () => {
-    $(".login-register-back-button").removeClass("d-none");
 
-    $(".login-register-element, .login-register-next-button").addClass("d-none");
+    try {
+      const res = await ajax("GET", "/api/account/check-username?username=" + ($(".login-register-username").val()?.toString() ?? ""), {
+        expectedErrors: [
+          { status: 422, responseText: "Username contains a blocked word" }
+        ]
+      });
 
-    const res = await ajax("GET", "/api/account/check-username?username=" + ($(".login-register-username").val()?.toString() ?? ""));
-
-    const isTaken = await res.json();
-    if (isTaken) {
-      $(".login-element").removeClass("d-none");
+      const isTaken = await res.json();
+      $(".login-register-back-button").removeClass("d-none");
+      $(".login-register-element, .login-register-next-button").addClass("d-none");
+      if (isTaken) {
+        $(".login-element").removeClass("d-none");
+      }
+      else {
+        $(".register-element").removeClass("d-none");
+      }
     }
-    else {
-      $(".register-element").removeClass("d-none");
+    catch (e) {
+      const err = e as AjaxError;
+      if (err.status === 422) {
+        $(".login-register-next-button").prop("disabled", true);
+        $(".login-register-error-blocked-username").removeClass("d-none").addClass("d-flex");
+      }
     }
   });
 
   $(".login-register-back-button").off("click").on("click", resetLoginRegister);
 }
 
+// demo class is reset at :00, :15, :30 and :45
+const DEMO_RESET_INTERVAL = 15 * 60 * 1000;
+let demoResetTimer: NodeJS.Timeout | undefined;
+
+function updateDemoResetCountdown(): void {
+  const timeLeft = DEMO_RESET_INTERVAL - Date.now() % DEMO_RESET_INTERVAL;
+  $("#demo-reset-countdown").text(`${Math.ceil(timeLeft / 60_000)}min`);
+}
+
 $(() => {
   user.on("change", (function _() {
+    $("#demo-info").toggle(user.isDemoVisitor);
+    clearInterval(demoResetTimer);
+    if (user.isDemoVisitor) {
+      updateDemoResetCountdown();
+      demoResetTimer = setInterval(updateDemoResetCountdown, 1000);
+    }
     $(".class-joined-content").toggle(user.classJoined ?? false);
     $(".navbar-home-link").attr("href", user.classJoined ? "/main" : "/landing");
     if (user.classJoined) $(".navbar-home-link").attr("data-pjax", ""); else $(".navbar-home-link").removeAttr("data-pjax");
